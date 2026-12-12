@@ -322,7 +322,12 @@ class LaravelLocalization
 
         $parsed_url['path'] = ltrim($parsed_url['path'], '/');
 
-        if ($translatedRoute = $this->findTranslatedRouteByPath($parsed_url['path'], $url_locale)) {
+        // When no locale is requested (getNonLocalizedURL), the URL must
+        // only have its locale prefix stripped. Translating the route
+        // here would re-add the default locale prefix (and translate the
+        // slug into the default language) via
+        // getURLFromRouteNameTranslated(false, ...).
+        if ($locale && $translatedRoute = $this->findTranslatedRouteByPath($parsed_url['path'], $url_locale)) {
             return $this->getURLFromRouteNameTranslated($locale, $translatedRoute, $attributes, $forceDefaultLocation).$urlQuery;
         }
 
