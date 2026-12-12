@@ -603,6 +603,20 @@ final class LaravelLocalizationTest extends TestCase
             self::TEST_URL.'ver/1',
             app('laravellocalization')->getNonLocalizedURL(self::TEST_URL.'es/ver/1')
         );
+
+        // With the default locale shown in URLs, a translated route must
+        // still only lose its prefix: the slug language is kept and the
+        // default locale is not re-added.
+        config(['laravellocalization.hideDefaultLocaleInURL' => false]);
+
+        $this->assertEquals(
+            self::TEST_URL.'ver/1',
+            app('laravellocalization')->getNonLocalizedURL(self::TEST_URL.'es/ver/1')
+        );
+        $this->assertEquals(
+            self::TEST_URL.'view/1',
+            app('laravellocalization')->getNonLocalizedURL(self::TEST_URL.'en/view/1')
+        );
     }
 
     public function testGetDefaultLocale(): void
