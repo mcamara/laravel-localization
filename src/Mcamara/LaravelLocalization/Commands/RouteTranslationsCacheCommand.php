@@ -5,7 +5,7 @@ namespace Mcamara\LaravelLocalization\Commands;
 use Illuminate\Foundation\Console\RouteCacheCommand;
 use Mcamara\LaravelLocalization\LaravelLocalization;
 use Mcamara\LaravelLocalization\Traits\TranslatedRouteCommandContext;
-use Illuminate\Routing\RouteCollection;
+use Illuminate\Routing\AbstractRouteCollection;
 use Illuminate\Support\Str;
 
 class RouteTranslationsCacheCommand extends RouteCacheCommand
@@ -111,11 +111,11 @@ class RouteTranslationsCacheCommand extends RouteCacheCommand
     /**
      * Build the route cache file.
      *
-     * @param  \Illuminate\Routing\RouteCollection $routes
+     * @param  \Illuminate\Routing\AbstractRouteCollection $routes
      * @return string
      * @throws \Illuminate\Contracts\Filesystem\FileNotFoundException
      */
-    protected function buildRouteCacheFile(RouteCollection $routes)
+    protected function buildRouteCacheFile(AbstractRouteCollection $routes)
     {
         $stub = $this->files->get(
             realpath(
