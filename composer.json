@@ -17,36 +17,32 @@
     ],
     "require": {
         "php": "^8.2",
-        "laravel/framework": "^11.0|^12.0|^13.0"
+        "laravel/framework": "^12.0|^13.0"
     },
     "require-dev": {
-        "orchestra/testbench": "^9.0|^10.0|^11.0",
-        "phpunit/phpunit": "^10.1|^11.0|^12.5.12"
-    },
-    "suggest": {
-        "ext-intl": "*"
+        "orchestra/testbench": "^10.0|^11.0",
+        "phpunit/phpunit": "^11.5|^12.5.12"
     },
     "scripts": {
         "test": "vendor/bin/phpunit"
     },
     "autoload": {
-        "classmap": [],
-        "psr-0": {
-            "Mcamara\\LaravelLocalization": "src/"
+        "psr-4": {
+            "Mcamara\\Localization\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Mcamara\\LaravelLocalization\\Tests\\": "tests"
+            "Mcamara\\Localization\\Tests\\": "tests/"
         }
     },
     "extra": {
         "laravel": {
             "providers": [
-                "Mcamara\\LaravelLocalization\\LaravelLocalizationServiceProvider"
+                "Mcamara\\Localization\\LocalizationServiceProvider"
             ],
             "aliases": {
-                "LaravelLocalization": "Mcamara\\LaravelLocalization\\Facades\\LaravelLocalization"
+                "Localization": "Mcamara\\Localization\\Facades\\Localization"
             }
         }
     },
