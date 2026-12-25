@@ -1,0 +1,110 @@
+<?php
+
+namespace Mcamara\Localization;
+
+use Closure;
+use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Routing\Events\RouteMatched;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Router;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\View\Compilers\BladeCompiler;
+use Mcamara\Localization\Detection\CookieStore;
+use Mcamara\Localization\Exceptions\PageNotFound;
+use Mcamara\Localization\Http\SetLocale;
+use Mcamara\Localization\Routing\LocalizedRoutes;
+use Mcamara\Localization\Routing\UrlGenerator;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Throwable;
+
+class LocalizationServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__.'/../config/localization.php', 'localization');
+
+        $this->app->scoped(Localization::class);
+        $this->app->singleton(LocalizedRoutes::class);
+
+        $this->registerUrlGenerator();
+
+        Router::macro('localized', function (Closure $routes, ?array $locales = null): void {
+            app(LocalizedRoutes::class)->register($routes, $locales);
+        });
+
+        // The current route has the name from the route file, so `Route::is('about')` is true in every locale.
+        // Here instead of in boot(), so that other packages listening to this event get that name too.
+        $this->app['events']->listen(RouteMatched::class, function (RouteMatched $event) {
+            if ($name = $event->route->getAction('localized')) {
+                $event->route->action['as'] = $name;
+            }
+        });
+    }
+
+    public function boot(): void
+    {
+        $this->publishes([
+            __DIR__.'/../config/localization.php' => $this->app->configPath('localization.php'),
+        ], 'localization-config');
+
+        // <x-localization::hreflang />
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade) {
+            $blade->componentNamespace('Mcamara\\Localization\\View', 'localization');
+        });
+
+        // Runs before the error handling of the app, so its own 404 page gets the right locale too.
+        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler) {
+            if (method_exists($handler, 'map')) {
+                foreach ([NotFoundHttpException::class, MethodNotAllowedHttpException::class] as $exception) {
+                    $handler->map($exception, fn (Throwable $e) => app(PageNotFound::class)(app('request'), $e));
+                }
+            }
+        });
+
+        if (in_array(CookieStore::class, $this->app['config']->get('localization.remember', []), true)) {
+            EncryptCookies::except(CookieStore::NAME);
+        }
+
+        // Authentication redirects to a localized login page, and models can have a slug per locale.
+        $this->callAfterResolving(Kernel::class, function (Kernel $kernel) {
+            $kernel->addToMiddlewarePriorityBefore(
+                [AuthenticatesRequests::class, Authenticate::class, SubstituteBindings::class], SetLocale::class
+            );
+        });
+    }
+
+    /**
+     * The same as in Laravel's RoutingServiceProvider, which also adds the session and key to this one.
+     */
+    private function registerUrlGenerator(): void
+    {
+        $this->app->singleton('url', function ($app) {
+            $app->instance('routes', $routes = $app['router']->getRoutes());
+
+            return new UrlGenerator(
+                $routes,
+                $app->rebinding('request', fn ($app, $request) => $app['url']->setRequest($request)),
+                $app['config']['app.asset_url'],
+            );
+        });
+
+        // Separately, so it also works for an app with its own URL generator.
+        $this->callAfterResolving('url', function ($url) {
+            // `route('about')` is `about.nl` when the current locale is Dutch. Uses app() instead of $app,
+            // because Laravel Octane keeps this object and gives every request its own application.
+            $url->resolveMissingNamedRoutesUsing(function ($name, $parameters, $absolute) {
+                $locale = app()->getLocale();
+                $route = app('router')->getRoutes()->getByName("{$name}.{$locale}");
+
+                return $route?->getAction('locale') === $locale
+                    ? app('url')->toRoute($route, $parameters, $absolute)
+                    : null;
+            });
+        });
+    }
+}

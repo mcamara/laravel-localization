@@ -1,0 +1,35 @@
+<?php
+
+namespace Mcamara\Localization\Http;
+
+use Closure;
+use Illuminate\Http\Request;
+use Mcamara\Localization\Detection\VisitorLocale;
+use Mcamara\Localization\Localization;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * Sets and remembers the locale of the matched route. Added to every route in Route::localized().
+ */
+class SetLocale
+{
+    public function __construct(
+        private Localization $localization,
+        private VisitorLocale $visitor,
+    ) {}
+
+    public function handle(Request $request, Closure $next): mixed
+    {
+        if ($locale = $request->route()?->getAction('locale')) {
+            // The app can narrow down the locales per request, for example per tenant.
+            if (! isset($this->localization->locales()[$locale])) {
+                throw new NotFoundHttpException;
+            }
+
+            $this->localization->useLocale($locale);
+            $this->visitor->remember($request, $locale);
+        }
+
+        return $next($request);
+    }
+}
