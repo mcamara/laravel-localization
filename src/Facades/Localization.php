@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static string|null route(string $name, mixed $parameters = [], ?string $locale = null, bool $absolute = true)
  * @method static string|null url(string $locale)
  * @method static array<string, string> alternates()
+ * @method static void loadRoutesFrom(string $path)
  *
  * @see \Mcamara\Localization\Localization
  */

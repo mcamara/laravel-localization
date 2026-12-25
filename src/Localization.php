@@ -7,8 +7,10 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
 use Mcamara\Localization\Exceptions\MissingLocalizedRouteKey;
+use Mcamara\Localization\Routing\LocalizedRoutes;
 
 /**
  * Always uses app() instead of keeping the application. Laravel Octane gives every request its own copy, and this
@@ -95,6 +97,23 @@ class Localization
         }
 
         return $query === [] ? $url : $url.'?'.Arr::query($query);
+    }
+
+    /**
+     * For packages with their own translated paths, in "{locale}/routes.php" in this directory. The app's file wins.
+     */
+    public function loadRoutesFrom(string $path): void
+    {
+        if (! is_dir($path)) {
+            throw new InvalidArgumentException("The directory [{$path}] with translated paths does not exist.");
+        }
+
+        // Also works in a package that Laravel registers before this one.
+        app()->afterResolving(LocalizedRoutes::class, fn (LocalizedRoutes $routes) => $routes->loadTranslationsFrom($path));
+
+        if (app()->resolved(LocalizedRoutes::class)) {
+            app(LocalizedRoutes::class)->loadTranslationsFrom($path);
+        }
     }
 
     /**

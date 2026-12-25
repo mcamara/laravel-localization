@@ -18,6 +18,9 @@ use Mcamara\Localization\Localization;
  */
 class LocalizedRoutes
 {
+    /** @var list<string> */
+    private array $paths = [];
+
     /** @var array<string, array<string, mixed>> */
     private array $translations = [];
 
@@ -55,6 +58,14 @@ class LocalizedRoutes
                 $this->router->getRoutes()->add($this->copy($original, $locale, $config));
             }
         }
+    }
+
+    /**
+     * Also look for translated paths in the lang directory of a package.
+     */
+    public function loadTranslationsFrom(string $path): void
+    {
+        $this->paths[] = $path;
     }
 
     /**
@@ -149,17 +160,27 @@ class LocalizedRoutes
     }
 
     /**
-     * Read directly, so that apps with translations in a database are not affected.
+     * The path in the app's own file, or else in the package that was added last.
      */
     private function translation(string $name, string $locale): ?string
     {
-        $file = $this->app->langPath("{$locale}/routes.php");
+        foreach ([$this->app->langPath(), ...array_reverse($this->paths)] as $directory) {
+            $path = Arr::get($this->translationsIn("{$directory}/{$locale}/routes.php"), $name);
 
-        $this->translations[$locale] ??= is_file($file) ? require $file : [];
+            if (is_string($path)) {
+                return $path;
+            }
+        }
 
-        $path = Arr::get($this->translations[$locale], $name);
+        return null;
+    }
 
-        return is_string($path) ? $path : null;
+    /**
+     * Read directly, so that apps with translations in a database are not affected.
+     */
+    private function translationsIn(string $file): array
+    {
+        return $this->translations[$file] ??= is_file($file) ? require $file : [];
     }
 
     private function validate(array $config): void
