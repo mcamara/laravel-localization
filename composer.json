@@ -21,7 +21,14 @@
     },
     "require-dev": {
         "orchestra/testbench": "^10.0|^11.0",
-        "phpunit/phpunit": "^11.5|^12.5.12"
+        "phpunit/phpunit": "^11.5|^12.5.12",
+        "tightenco/ziggy": "^2.0"
+    },
+    "suggest": {
+        "tightenco/ziggy": "Localized routes in JavaScript (^2.0)"
+    },
+    "conflict": {
+        "tightenco/ziggy": "<2.0 || >=3.0"
     },
     "scripts": {
         "test": "vendor/bin/phpunit"

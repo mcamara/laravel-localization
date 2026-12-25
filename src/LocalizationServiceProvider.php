@@ -16,11 +16,15 @@ use Illuminate\View\Compilers\BladeCompiler;
 use Mcamara\Localization\Detection\CookieStore;
 use Mcamara\Localization\Exceptions\PageNotFound;
 use Mcamara\Localization\Http\SetLocale;
+use Mcamara\Localization\Integrations\ZiggyCommand;
+use Mcamara\Localization\Integrations\ZiggyDirective;
 use Mcamara\Localization\Routing\LocalizedRoutes;
 use Mcamara\Localization\Routing\UrlGenerator;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
+use Tighten\Ziggy\BladeRouteGenerator;
+use Tighten\Ziggy\CommandRouteGenerator;
 
 class LocalizationServiceProvider extends ServiceProvider
 {
@@ -32,6 +36,10 @@ class LocalizationServiceProvider extends ServiceProvider
         $this->app->singleton(LocalizedRoutes::class);
 
         $this->registerUrlGenerator();
+
+        // Only used when the app has Ziggy. Without it, nothing asks for these classes.
+        $this->app->bind(BladeRouteGenerator::class, ZiggyDirective::class);
+        $this->app->bind(CommandRouteGenerator::class, ZiggyCommand::class);
 
         Router::macro('localized', function (Closure $routes, ?array $locales = null): void {
             app(LocalizedRoutes::class)->register($routes, $locales);
