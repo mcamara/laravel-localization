@@ -172,10 +172,10 @@ class LocalizedRoutes
                 continue;
             }
 
-            // With another name, the controller would get an empty model instead of an error.
+            // Otherwise, the controller would get an empty model, or the values in the wrong order.
             if ($this->parameters($path) !== $this->parameters($original->uri())) {
                 throw new LogicException(
-                    "The path [{$path}] for the route [{$original->getName()}] in {$file} needs the same parameters as [{$original->uri()}]."
+                    "The path [{$path}] for the route [{$original->getName()}] in {$file} needs the same parameters as [{$original->uri()}], in the same order."
                 );
             }
 
@@ -186,17 +186,12 @@ class LocalizedRoutes
     }
 
     /**
-     * The names in the path, sorted because a translation can use another order.
-     *
      * @return list<string>
      */
     private function parameters(string $path): array
     {
         // A new route, because a route remembers its names and would pass them on to its copies.
-        $names = (new Route('GET', $path, null))->parameterNames();
-        sort($names);
-
-        return $names;
+        return (new Route('GET', $path, null))->parameterNames();
     }
 
     /**

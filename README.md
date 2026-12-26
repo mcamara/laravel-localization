@@ -186,7 +186,7 @@ return [
 ```
 
 - **Write the full path,** including any `Route::prefix()` around the route, but without the prefix of the locale.
-- **Keep the names of the parameters.** `{post}` stays `{post}`, only the order can change. Another name throws an error when the routes load.
+- **Keep the names of the parameters.** `{post}` stays `{post}`, and they stay in the same order. Otherwise, you get an error when the routes load.
 - **A route without a translation** uses the path from your route file.
 - **Every route has its own line.** `login` and `login.store` have the same path in the route file, so translate both.
 

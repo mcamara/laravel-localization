@@ -14,21 +14,22 @@ class TranslatedPathParametersTest extends TestCase
     #[TestWith(['posts/{post}', 'berichten'])]
     #[TestWith(['posts', 'berichten/{post}'])]
     #[TestWith(['posts/{post:slug}', 'berichten/{slug}'])]
+    #[TestWith(['posts/{year}/{month}', 'berichten/{month}/{year}'])]
     public function test_a_translated_path_needs_the_same_parameters(string $path, string $translated): void
     {
         $this->translate(['nl' => ['posts.show' => $translated]]);
 
         $this->expectException(LogicException::class);
-        $this->expectExceptionMessageMatches('#^The path \['.preg_quote($translated).'\] for the route \[posts.show\] in .+/nl/routes.php needs the same parameters as \[posts.*\]\.$#');
+        $this->expectExceptionMessageMatches('#^The path \['.preg_quote($translated).'\] for the route \[posts.show\] in .+/nl/routes.php needs the same parameters as \[posts.*\], in the same order\.$#');
 
         Route::localized(fn () => Route::get($path, fn () => '')->name('posts.show'));
     }
 
-    #[TestWith(['{category}/posts/{post}', 'berichten/{post}/in/{category}'])]
+    #[TestWith(['{category}/posts/{post}', 'in/{category}/berichten/{post}'])]
     #[TestWith(['posts/{post:slug}', 'berichten/{post}'])]
     #[TestWith(['posts/{post}', 'berichten/{post:slug}'])]
     #[TestWith(['posts/{page?}', 'berichten/{page?}'])]
-    public function test_the_same_parameters_in_another_order_or_with_a_column(string $path, string $translated): void
+    public function test_the_same_parameters_in_another_path_or_with_a_column(string $path, string $translated): void
     {
         $this->translate(['nl' => ['posts.show' => $translated]]);
 
