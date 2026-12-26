@@ -6,8 +6,11 @@ use Closure;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Exceptions\Handler;
+use Illuminate\Http\Request;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Middleware\SubstituteBindings;
@@ -20,10 +23,12 @@ use Mcamara\Localization\Integrations\WayfinderHelper;
 use Mcamara\Localization\Integrations\ZiggyCommand;
 use Mcamara\Localization\Integrations\ZiggyDirective;
 use Mcamara\Localization\Routing\LocalizedRoutes;
+use Mcamara\Localization\Routing\RequestedUrl;
 use Mcamara\Localization\Routing\RouteCollection;
 use Mcamara\Localization\Routing\UrlGenerator;
 use Tighten\Ziggy\BladeRouteGenerator;
 use Tighten\Ziggy\CommandRouteGenerator;
+use Throwable;
 
 class LocalizationServiceProvider extends ServiceProvider
 {
@@ -38,6 +43,7 @@ class LocalizationServiceProvider extends ServiceProvider
         $this->registerUrlGenerator();
         $this->registerRouteMacro();
         $this->registerCurrentRouteName();
+        $this->registerErrorPages();
         $this->registerZiggy();
         $this->registerWayfinder();
     }
@@ -110,6 +116,32 @@ class LocalizationServiceProvider extends ServiceProvider
                 $event->route->action['as'] = $name;
             }
         });
+    }
+
+    /**
+     * An error before SetLocale, such as maintenance mode or a session that can't start, is still in the right language.
+     */
+    protected function registerErrorPages(): void
+    {
+        $setLocale = function (ExceptionHandler $handler) {
+            $handler->renderable(function (Throwable $e, Request $request) {
+                if (app(Localization::class)->hasLocale()) {
+                    return;
+                }
+
+                if ($locale = app(RequestedUrl::class)->errorPageLocale($request)) {
+                    app(Localization::class)->useLocale($locale);
+                }
+            });
+        };
+
+        // Not afterResolving(), because the error pages in the app's bootstrap/app.php are added there.
+        $this->app->resolving(Handler::class, $setLocale);
+
+        // Collision, which every new Laravel app has, wraps the handler in its own class on the command line.
+        if ($this->app->resolved(ExceptionHandler::class) && method_exists($this->app[ExceptionHandler::class], 'renderable')) {
+            $setLocale($this->app[ExceptionHandler::class]);
+        }
     }
 
     /**

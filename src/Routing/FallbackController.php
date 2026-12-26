@@ -30,7 +30,7 @@ class FallbackController
             return $redirect;
         }
 
-        if ($locale = $this->localeOfErrorPage($request)) {
+        if ($locale = $this->url->errorPageLocale($request)) {
             $this->localization->useLocale($locale);
         }
 
@@ -95,26 +95,6 @@ class FallbackController
         $query = $request->getQueryString();
 
         return new RedirectResponse($query === null ? $url : "{$url}?{$query}", $status);
-    }
-
-    /**
-     * The language of the prefix or domain, or null for the default locale of the app.
-     */
-    private function localeOfErrorPage(Request $request): ?string
-    {
-        if ($locale = $this->url->prefixLocale($request)) {
-            return $locale;
-        }
-
-        $locales = $this->url->locales($request);
-
-        // Without domains, `/nope` keeps the locale of the app. A domain says more than that.
-        if (array_filter(array_column($locales, 'domain')) === []) {
-            return null;
-        }
-
-        return $this->url->hiddenLocale($request)
-            ?? (isset($locales[$this->localization->defaultLocale()]) ? null : array_key_first($locales));
     }
 
     /**

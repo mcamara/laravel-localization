@@ -10,7 +10,7 @@ use Mcamara\Localization\Localization;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * Reads the locale from a URL that doesn't match a route.
+ * Reads the locale from a URL when there is no localized route that says it.
  *
  * @internal
  */
@@ -28,7 +28,7 @@ class RequestedUrl
      */
     public function locales(Request $request): array
     {
-        return array_filter($this->localization->locales(), function (array $settings) use ($request) {
+        return array_filter($this->localization->locales(), function ($settings) use ($request) {
             if (! $domain = $settings['domain'] ?? null) {
                 return true;
             }
@@ -66,6 +66,37 @@ class RequestedUrl
         }
 
         return null;
+    }
+
+    /**
+     * The locale for the error page of this request, or null for the default locale of the app.
+     */
+    public function errorPageLocale(Request $request): ?string
+    {
+        $route = $request->route();
+
+        if ($route && ! $route->isFallback) {
+            $locale = $route->getAction('locale');
+
+            // The package does nothing for routes outside Route::localized().
+            if ($locale === null || isset($this->localization->locales()[$locale])) {
+                return $locale;
+            }
+        }
+
+        if ($locale = $this->prefixLocale($request)) {
+            return $locale;
+        }
+
+        $locales = $this->locales($request);
+
+        // Without domains, `/nope` keeps the locale of the app. A domain says more than that.
+        if (array_filter(array_column($locales, 'domain')) === []) {
+            return null;
+        }
+
+        return $this->hiddenLocale($request)
+            ?? (isset($locales[$this->localization->defaultLocale()]) ? null : array_key_first($locales));
     }
 
     /**

@@ -163,6 +163,16 @@ class Localization
     }
 
     /**
+     * Whether the current request already has the locale of its page.
+     *
+     * @internal
+     */
+    public function hasLocale(): bool
+    {
+        return $this->currentLocale !== null;
+    }
+
+    /**
      * The page that the visitor is on, when the current request is for something on that page.
      *
      * @internal

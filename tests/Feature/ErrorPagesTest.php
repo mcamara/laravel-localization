@@ -52,8 +52,8 @@ class ErrorPagesTest extends TestCase
             '/nl/missing' => '404 nl en /nl/over-ons', '/plain' => '404 en en /about',
         ]);
 
-        // Laravel only uses the fallback route for GET.
-        $this->assertSame('405 en en /about', $this->post('/nl/over-ons')->getContent());
+        // Laravel only uses the fallback route for GET, but the page is still in Dutch.
+        $this->assertSame('405 nl en /nl/over-ons', $this->post('/nl/over-ons')->getContent());
     }
 
     public function test_domains(): void
@@ -109,11 +109,10 @@ class ErrorPagesTest extends TestCase
         $this->get('/en/about')->assertRedirect('http://localhost/about');
     }
 
-    /** The error handling of the app is never touched. */
-    public function test_nothing_happens_without_the_fallback_route(): void
+    public function test_only_the_redirects_need_the_fallback_route(): void
     {
         $this->pages(fallback: fn () => abort(404));
 
-        $this->assertErrors(['/nl/nope' => '404 en en /about', '/en/about' => '404 en en /about', '/nl/missing' => '404 nl en /nl/over-ons']);
+        $this->assertErrors(['/nl/nope' => '404 nl en /nl/over-ons', '/en/about' => '404 en en /about', '/nl/missing' => '404 nl en /nl/over-ons']);
     }
 }
