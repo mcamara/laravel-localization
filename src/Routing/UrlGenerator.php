@@ -68,8 +68,12 @@ class UrlGenerator extends LaravelUrlGenerator
                 continue;
             }
 
-            $parameters[$key] = $value->getLocalizedRouteKey($locale)
-                ?? throw MissingLocalizedRouteKey::make($route, $value, $locale);
+            $parameters[$key] = $value->getLocalizedRouteKey($locale);
+
+            // Laravel would leave an empty `{post?}` out, and link to the page without a post.
+            if (blank($parameters[$key])) {
+                throw MissingLocalizedRouteKey::make($route, $value, $locale);
+            }
         }
 
         return $parameters;

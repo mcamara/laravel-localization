@@ -266,6 +266,30 @@ class LinksTest extends TestCase
     }
 
     #[DataProvider('cached')]
+    public function test_an_empty_slug_is_no_slug(bool $cached): void
+    {
+        Route::localized(function () {
+            Route::get('news/{post?}', [PageController::class, 'index'])->name('news');
+            Route::get('posts/{post}', [PageController::class, 'index'])->name('posts.show');
+        });
+        $this->routesAreReady($cached);
+
+        foreach (['news.nl', 'posts.show.nl'] as $name) {
+            $this->assertStringEndsWith('/0', route($name, new Post(['slugs' => ['nl' => '0']])));
+
+            foreach ([null, ''] as $slug) {
+                try {
+                    $this->fail(route($name, new Post(['slugs' => ['en' => 'my-post', 'nl' => $slug]])));
+                } catch (UrlGenerationException $e) {
+                    $this->assertInstanceOf(MissingLocalizedRouteKey::class, $e);
+                }
+            }
+        }
+
+        $this->assertSame('http://localhost/nl/news', route('news.nl'));
+    }
+
+    #[DataProvider('cached')]
     public function test_signed_urls(bool $cached): void
     {
         $this->links($cached);
