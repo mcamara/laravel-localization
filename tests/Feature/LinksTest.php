@@ -2,11 +2,14 @@
 
 namespace Mcamara\Localization\Tests\Feature;
 
+use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\UrlGenerationException;
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\UrlGenerator as LaravelUrlGenerator;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
+use Mcamara\Localization\LocalizationServiceProvider;
 use Mcamara\Localization\Routing\UrlGenerator;
 use Mcamara\Localization\Tests\Fixtures\PageController;
 use Mcamara\Localization\Tests\Fixtures\Post;
@@ -68,6 +71,75 @@ class LinksTest extends TestCase
                 $this->assertStringContainsString('not defined', $e->getMessage());
             }
         }
+    }
+
+    #[DataProvider('cached')]
+    public function test_has_only_finds_pages_in_the_current_locale(bool $cached): void
+    {
+        $this->links($cached);
+
+        // Routes can still be added after the cached ones, also before something makes the first link.
+        Route::get('late', ['as' => 'late', fn () => '']);
+        $this->app->forgetInstance('url');
+        route('about');
+
+        foreach (['en' => true, 'nl' => false] as $locale => $promo) {
+            $this->app->setLocale($locale);
+
+            $this->assertTrue(Route::has('about'));
+            $this->assertTrue(Route::has(['about', 'admin.users', 'plain', 'late', 'about.nl', 'legacy.nl']));
+            $this->assertSame($promo, Route::has('promo'));
+            $this->assertSame($promo, Route::has(['about', 'promo']));
+            $this->assertSame("about.{$locale}", Route::getRoutes()->getByName('about')->getName());
+
+            foreach (['nope', 'legacy', 'promo.nl', 'about.nl.nl', '', null] as $name) {
+                $this->assertFalse(Route::has($name), (string) $name);
+            }
+        }
+    }
+
+    #[DataProvider('cached')]
+    public function test_a_normal_route_with_the_same_name_comes_first(bool $cached): void
+    {
+        Route::get('old-about', fn () => '')->name('about');
+        $this->links($cached);
+
+        $this->assertSame('http://localhost/old-about', route('about'));
+    }
+
+    public function test_keeps_the_routes_of_packages_that_come_first(): void
+    {
+        $this->app['router']->setRoutes(new RouteCollection);
+        Route::get('early', ['as' => 'early', fn () => 'early']);
+
+        (new LocalizationServiceProvider($this->app))->register();
+
+        $this->assertTrue(Route::has('early'));
+        $this->assertPages(['/early' => 'early']);
+    }
+
+    #[DataProvider('cached')]
+    public function test_the_app_can_still_handle_missing_routes_itself(bool $cached): void
+    {
+        $this->links($cached);
+        $this->app->setLocale('nl');
+        URL::resolveMissingNamedRoutesUsing(fn (string $name) => "/missing/{$name}");
+
+        $this->assertSame('http://localhost/nl/over-ons', route('about'));
+        $this->assertSame('/missing/promo', route('promo'));
+    }
+
+    #[DataProvider('cached')]
+    public function test_logged_in_visitors_of_a_guest_page_go_to_their_own_locale(bool $cached): void
+    {
+        Route::localized(function () {
+            Route::get('home', fn () => 'home')->name('home');
+            Route::get('sign-in', fn () => 'login')->name('login')->middleware(['web', 'guest']);
+        });
+        $this->routesAreReady($cached);
+
+        $this->actingAs(new User)->get('/nl/inloggen')->assertRedirect('http://localhost/nl/home');
+        $this->get('/sign-in')->assertRedirect('http://localhost/home');
     }
 
     #[DataProvider('cached')]

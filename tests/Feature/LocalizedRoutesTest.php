@@ -41,7 +41,7 @@ class LocalizedRoutesTest extends TestCase
             '/nl/photos' => 'photos.index nl', '/fr/photos/7' => 'photos.show fr 7',
         ]);
 
-        $this->assertFalse(Route::has('about'));
+        $this->assertArrayNotHasKey('about', Route::getRoutes()->getRoutesByName());
         $this->assertNull(Route::getRoutes()->getByName('plain')->getAction('locale'));
         $this->assertNotContains(SetLocale::class, Route::getRoutes()->getByName('plain')->middleware());
     }

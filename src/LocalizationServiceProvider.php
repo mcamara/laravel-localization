@@ -8,6 +8,7 @@ use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
@@ -19,6 +20,7 @@ use Mcamara\Localization\Http\SetLocale;
 use Mcamara\Localization\Integrations\ZiggyCommand;
 use Mcamara\Localization\Integrations\ZiggyDirective;
 use Mcamara\Localization\Routing\LocalizedRoutes;
+use Mcamara\Localization\Routing\RouteCollection;
 use Mcamara\Localization\Routing\UrlGenerator;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -35,6 +37,7 @@ class LocalizationServiceProvider extends ServiceProvider
         $this->app->scoped(Localization::class);
         $this->app->singleton(LocalizedRoutes::class);
 
+        $this->registerRoutes();
         $this->registerUrlGenerator();
 
         // Only used when the app has Ziggy. Without it, nothing asks for these classes.
@@ -87,6 +90,28 @@ class LocalizationServiceProvider extends ServiceProvider
     }
 
     /**
+     * Makes `route('about')` and `Route::has('about')` work with the page in the current locale.
+     */
+    private function registerRoutes(): void
+    {
+        $router = $this->app['router'];
+        $routes = new RouteCollection;
+
+        foreach ($router->getRoutes() as $route) {
+            $routes->add($route);
+        }
+
+        $router->setRoutes($routes);
+
+        // Laravel makes a new collection when it loads the cached routes.
+        $this->app->rebinding('routes', function ($app, $routes) {
+            if ($routes instanceof CompiledRouteCollection) {
+                RouteCollection::addTo($routes);
+            }
+        });
+    }
+
+    /**
      * The same as in Laravel's RoutingServiceProvider, which also adds the session and key to this one.
      */
     private function registerUrlGenerator(): void
@@ -99,20 +124,6 @@ class LocalizationServiceProvider extends ServiceProvider
                 $app->rebinding('request', fn ($app, $request) => $app['url']->setRequest($request)),
                 $app['config']['app.asset_url'],
             );
-        });
-
-        // Separately, so it also works for an app with its own URL generator.
-        $this->callAfterResolving('url', function ($url) {
-            // `route('about')` is `about.nl` when the current locale is Dutch. Uses app() instead of $app,
-            // because Laravel Octane keeps this object and gives every request its own application.
-            $url->resolveMissingNamedRoutesUsing(function ($name, $parameters, $absolute) {
-                $locale = app()->getLocale();
-                $route = app('router')->getRoutes()->getByName("{$name}.{$locale}");
-
-                return $route?->getAction('locale') === $locale
-                    ? app('url')->toRoute($route, $parameters, $absolute)
-                    : null;
-            });
         });
     }
 }
