@@ -265,23 +265,39 @@ It adds a tag for every language of the page, and `x-default` for the default lo
 
 ## Translated slugs
 
-For models with a slug per language, implement `LocalizedUrlRoutable`. In this example, `slug` is a JSON column such as `{"en": "my-post", "nl": "mijn-bericht"}`:
+For models with a slug per language, implement `LocalizedUrlRoutable`. In this example, `slugs` is a JSON column such as `{"en": "my-post", "nl": "mijn-bericht"}`:
 
 ```php
 use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
 
 class Post extends Model implements LocalizedUrlRoutable
 {
-    protected $casts = ['slug' => 'array'];
+    protected $casts = ['slugs' => 'array'];
 
-    public function getLocalizedRouteKey(string $locale): ?string
+    public function getRouteKeyName(): string
     {
-        return $this->slug[$locale] ?? null;
+        return 'slug';
     }
 
-    public function resolveRouteBinding($value, $field = null)
+    // $post->slug is the slug in the current language.
+    public function getSlugAttribute(): ?string
     {
-        return $this->where($field ?? 'slug->'.app()->getLocale(), $value)->first();
+        return $this->getLocalizedRouteKey(app()->getLocale());
+    }
+
+    // The slug in any language, for links.
+    public function getLocalizedRouteKey(string $locale): ?string
+    {
+        return $this->slugs[$locale] ?? null;
+    }
+
+    // Finds the post for a URL.
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        $field ??= $this->getRouteKeyName();
+        $column = $field === 'slug' ? 'slugs->'.app()->getLocale() : $field;
+
+        return parent::resolveRouteBindingQuery($query, $value, $column);
     }
 }
 ```
@@ -293,9 +309,9 @@ route('posts.show.nl', $post); // /nl/berichten/mijn-bericht
 ```
 
 - **Return `null` if there is no slug in a language.** The language switcher then leaves that language out, and a link to it throws an error. A fallback to another language would link to a page that may not exist.
-- **Write `{post}` in the route for this example.** `{post:slug}` also works, but only if `$post->slug` is the slug in the current language, as with Spatie's packages.
+- **`{post}` and `{post:slug}` both work,** as always in Laravel. If you leave out `getRouteKeyName()`, the route key is the id, so write `{post:slug}` in your routes.
 
-**With `HasTranslatableSlug` from `spatie/laravel-sluggable`,** you don't need `resolveRouteBinding()`. Write `{post:slug}` in the route, and add the interface with this method:
+**With `HasTranslatableSlug` from `spatie/laravel-sluggable`,** you only need the interface, `getRouteKeyName()` and this method:
 
 ```php
 public function getLocalizedRouteKey(string $locale): ?string
