@@ -564,6 +564,8 @@ The second one is for middleware that you add to the routes yourself. Livewire t
 
 The prefix and the paths of a language are the same for every tenant.
 
+**Only [hide a language](#hiding-the-default-language) that every tenant has.** If English has no prefix, `/` is the English homepage, so it's a 404 for a tenant without English. With a prefix for every language, `/` goes to a language that the tenant has.
+
 ## Packages with their own routes
 
 A package can ship its own translated paths:
