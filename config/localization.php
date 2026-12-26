@@ -16,16 +16,16 @@ return [
     |
     | Every locale of your app, in the order of your language switcher.
     |
-    | "prefix" is the first part of the URL. Use null to hide it, which is
-    | usually what you want for the default locale. The default locale itself
-    | is Laravel's own "app.locale".
+    | "prefix" is the first part of the URL. Use null to leave it out, for
+    | example for the default locale. The default locale itself is Laravel's
+    | own "app.locale".
     |
     | "domain" is optional. If one locale has a domain, all of them need one.
     |
     */
 
     'locales' => [
-        'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => null],
+        'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => 'en'],
         // 'nl' => ['name' => 'Dutch', 'native' => 'Nederlands', 'regional' => 'nl_NL', 'prefix' => 'nl'],
         // 'fr' => ['name' => 'French', 'native' => 'Français', 'regional' => 'fr_FR', 'prefix' => 'fr'],
     ],
@@ -35,8 +35,8 @@ return [
     | Language of the visitor
     |--------------------------------------------------------------------------
     |
-    | Only used when every locale has a prefix and a URL doesn't have one, such
-    | as "/about". That also needs the fallback route in routes/web.php:
+    | Decides where a URL without a language goes, such as "/about". That needs
+    | the fallback route in routes/web.php, and a prefix for every locale:
     |
     |     Route::fallback(FallbackController::class);
     |

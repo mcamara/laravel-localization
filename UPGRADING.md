@@ -52,11 +52,11 @@ The namespace is now `Mcamara\Localization`, the facade is `Localization` and th
     'en' => ['name' => 'English', 'script' => 'Latn', 'native' => 'English', 'regional' => 'en_GB'],
     'nl' => ['name' => 'Dutch', 'script' => 'Latn', 'native' => 'Nederlands', 'regional' => 'nl_NL'],
 ],
-'hideDefaultLocaleInURL' => true,
+'hideDefaultLocaleInURL' => false,
 
 // v3: config/localization.php
 'locales' => [
-    'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => null],
+    'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => 'en'],
     'nl' => ['name' => 'Dutch', 'native' => 'Nederlands', 'regional' => 'nl_NL', 'prefix' => 'nl'],
 ],
 ```
@@ -64,7 +64,7 @@ The namespace is now `Mcamara\Localization`, the facade is `Localization` and th
 | v2 | v3 |
 |---|---|
 | `supportedLocales` | `locales`, each with a `prefix` |
-| `hideDefaultLocaleInURL` | `'prefix' => null` on the default locale |
+| `'hideDefaultLocaleInURL' => true` | `'prefix' => null` on the default locale |
 | `localesMapping` | `prefix`, for example `'en_GB' => ['prefix' => 'uk']` |
 | `localesOrder` | The order of `locales`. Version 2 only used it in `getLocalesOrder()` |
 | `useAcceptLanguageHeader` | Keep or remove `BrowserPreference` in `detect`. `UserPreference` is new there, so remove it if the language of the account shouldn't count |
@@ -131,7 +131,7 @@ return [
 |---|---|
 | `getLocalizedURL('nl')` | `Localization::url('nl')` |
 | `getLocalizedURL('nl', $url)`, `localizeUrl($url)` | `route('about')` or `route('about.nl')` |
-| `getURLFromRouteNameTranslated('nl', 'routes.about')` | `Localization::route('about', locale: 'nl')`. A name that doesn't exist throws an error, instead of linking to the homepage |
+| `getURLFromRouteNameTranslated('nl', 'routes.about')` | `route('about.nl')`, or `Localization::route('about', locale: $locale)` with a variable |
 | `getSupportedLocales()`, `getLocalesOrder()` | `Localization::locales()` |
 | `getSupportedLanguagesKeys()` | `array_keys(Localization::locales())` |
 | `checkLocaleInSupportedLocales($locale)` | `array_key_exists($locale, Localization::locales())` |
@@ -145,7 +145,7 @@ return [
 | `setLocale('nl')`, for example in a job | `app()->setLocale('nl')` |
 | Your own code for a signed link in another language | `URL::signedRoute('invitation.nl', $invitation)` |
 
-- **A page that doesn't exist in a language** is always `null` now. In version 2 it could be `false`, an empty string or the homepage of that language.
+- **A link to a page that doesn't exist in that language throws an error.** In version 2 it could be `false`, an empty string or the homepage of that language. Only `Localization::url()` returns `null`, and `Localization::alternates()` leaves the language out.
 - **A forgotten or empty parameter throws an error.** `getURLFromRouteNameTranslated()` gave you a URL with `{order}` in it, or left out an empty slug. Look for models without a slug in one of the languages, and see [step 6](#6-update-your-models).
 - **A route that doesn't exist throws an error too.** `getURLFromRouteNameTranslated()` linked to the homepage. Look for models and pages with a link to a route that you removed. A package that links to a route the app can leave out checks it first: `Route::has("products.show.{$locale}")`.
 - **For links to the current page, use `Localization::alternates()`.** Code that makes them from the name of the current route breaks on pages with a parameter.
@@ -218,7 +218,7 @@ Open a page of every type in every language too, also with a model that has no s
 ### What works differently
 
 - **If the default locale has no prefix, `/` and `/about` are always in that language.** Version 2 redirected them to the saved or browser language of the visitor. The link to the default language in your switcher no longer goes through `/en/about`.
-- **`/en/about` goes to `/about` with a 301** instead of a 302.
+- **`/en/about` then goes to `/about` with a 301** instead of a 302.
 - **A redirect never looks up a model.** `/invoices/12` goes to `/nl/invoices/12`, also if that invoice doesn't exist.
 - **A URL without a locale and without a page** gets a 404 page in the default language. Version 2 used the language of the browser.
 - **A POST to a URL without a locale** is a 405 if every locale has a prefix. Version 2 accepted it, so check your JavaScript, apps and other sites that post to yours. A GET on a URL that only accepts POST is now a 404.

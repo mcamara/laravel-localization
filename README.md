@@ -3,10 +3,23 @@
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/mcamara/laravel-localization.svg?style=flat-square)](https://packagist.org/packages/mcamara/laravel-localization)
 [![Total Downloads](https://img.shields.io/packagist/dt/mcamara/laravel-localization.svg?style=flat-square)](https://packagist.org/packages/mcamara/laravel-localization)
 ![GitHub Actions](https://github.com/mcamara/laravel-localization/actions/workflows/run-tests.yml/badge.svg)
-[![Open Source Helpers](https://www.codetriage.com/mcamara/laravel-localization/badges/users.svg)](https://www.codetriage.com/mcamara/laravel-localization)
-[![Reviewed by Hound](https://img.shields.io/badge/Reviewed_by-Hound-8E64B0.svg)](https://houndci.com)
 
-Give every page of your Laravel app a URL in each language. You write a route once, and the package registers one normal Laravel route per locale. So `route:cache`, `route:list`, signed URLs, route model binding and tests work the way they do in any other Laravel app.
+Easy localization for Laravel. Write your routes once, and every page gets its own URL in each of your languages.
+
+The package offers the following:
+
+- **Smart routing:** define your routes only once, no matter how many languages you use
+- **Translated URLs:** `/en/about` in English, `/nl/over-ons` in Dutch, with [translated slugs](#translated-slugs) for your models too
+- **Language detection:** from the session, a cookie, the user's account or the browser
+- **Smart redirects:** `/about` sends visitors to the page in their own language
+- **Language switcher and hreflang:** links to the current page in every language
+- **Your choice of URLs:** a prefix or a [domain](#domains) per language, with the option to [hide the default language](#hiding-the-default-language)
+- **JavaScript support:** works with [Ziggy](#ziggy), [Wayfinder](#wayfinder) and [Inertia](#inertia)
+- **Just Laravel routes:** `route()`, `route:cache`, signed URLs, model binding and tests work as you're used to
+
+> This is the documentation of version 3. Coming from version 2? Read the [upgrade guide](UPGRADING.md).
+
+## How it looks
 
 ```php
 Route::localized(function () {
@@ -16,12 +29,10 @@ Route::localized(function () {
 
 | Name | URL |
 |---|---|
-| `about.en` | `/about` |
+| `about.en` | `/en/about` |
 | `about.nl` | `/nl/over-ons` |
 
-`route('about')` gives you the URL in the current locale.
-
-> This is the documentation of version 3. Coming from version 2? Read the [upgrade guide](UPGRADING.md).
+`route('about')` gives you the URL in the current language.
 
 ## Table of contents
 
@@ -71,14 +82,13 @@ Then:
 // config/localization.php
 
 'locales' => [
-    'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => null],
+    'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => 'en'],
     'nl' => ['name' => 'Dutch', 'native' => 'Nederlands', 'regional' => 'nl_NL', 'prefix' => 'nl'],
     'fr' => ['name' => 'French', 'native' => 'Français', 'regional' => 'fr_FR', 'prefix' => 'fr'],
 ],
 ```
 
-- **`prefix`** is the first part of the URL. Use `null` to hide it, usually for the default locale. It doesn't have to match the locale: `'en_GB' => ['prefix' => 'uk']` works.
-- **With this config, `/` is English for everyone.** The language of the browser is only used if every locale has a prefix. A first visit to `/` then goes to `/nl` for a Dutch visitor.
+- **`prefix`** is the first part of the URL. It doesn't have to match the locale: `'en_GB' => ['prefix' => 'uk']` works.
 - **The order** is the order of your language switcher.
 - **The default locale** is Laravel's own `app.locale`, so there is no separate setting. If that one isn't in the list, the first locale is the default.
 - **Other keys** are up to you. The package only uses `prefix` and `domain`. You get all of them back from `Localization::locales()`.
@@ -92,15 +102,26 @@ Every locale can have its own domain, its own prefix, or both. The names are lef
 ```php
 'locales' => [
     'en'    => ['domain' => 'example.com', 'prefix' => null], // example.com/about
-    'de'    => ['domain' => 'example.com', 'prefix' => 'de'], // example.com/de/ueber-uns
     'nl_BE' => ['domain' => 'example.be', 'prefix' => 'nl'],  // example.be/nl/over-ons
     'fr_BE' => ['domain' => 'example.be', 'prefix' => 'fr'],  // example.be/fr/a-propos
 ],
 ```
 
 - If one locale has a domain, all of them need one.
+- A domain with one language doesn't need a prefix, so use `null` there.
 - A locale has one domain and one prefix. For Dutch on both `example.nl` and `example.be/nl`, add two locales, such as `nl` and `nl_BE`.
 - `Route::domain('admin.example.com')` works inside `Route::localized()`, but only if your locales don't have domains.
+
+### Hiding the default language
+
+To get `/about` instead of `/en/about`, set the prefix of your default locale to `null`:
+
+```php
+'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => null],
+```
+
+- **`/` and `/about` are then English for everyone.** They never redirect, so the [language of the visitor](#the-language-of-the-visitor) isn't used.
+- **`/en/about` goes to `/about`** with a 301, if you have the [fallback route](#redirects-and-404-pages).
 
 ## Routes
 
@@ -144,7 +165,7 @@ Route::localized(function () {
 It's the name from your route file, in every language:
 
 ```php
-// On /posts/my-post and on /nl/berichten/mijn-bericht
+// On /en/posts/my-post and on /nl/berichten/mijn-bericht
 Route::currentRouteName();  // posts.show
 Route::is('posts.*');       // true
 app()->getLocale();         // en or nl
@@ -177,29 +198,40 @@ php artisan route:list --path=nl/
 
 ## Links
 
-| You want | Use | If it doesn't exist |
-|---|---|---|
-| A page in the current locale | `route('about')` | Throws an error |
-| A page in a specific locale | `route('about.nl')` | Throws an error |
-| A page that may not exist in a locale | `Localization::route('posts.show', $post, 'nl')` | `null` |
-| The current page in another locale | `Localization::url('nl')` | `null` |
-| The current page in every locale | `Localization::alternates()` | Left out |
+| You want a link to | Use |
+|---|---|
+| A page in the current language | `route('about')` |
+| A page in another language | `route('about.nl')` |
+| The same, with the language in a variable | `Localization::route('about', locale: $locale)` |
+| The current page in another language | `Localization::url('nl')` |
+| The current page in every language | `Localization::alternates()` |
 
 The facade is `Mcamara\Localization\Facades\Localization`. In Blade, `Localization` works without an import.
 
-`Localization::route()` only returns `null` for a page that exists in another locale. A route name that doesn't exist, or a locale that isn't active, throws an error.
-
-Without a locale, it uses the current one:
+**A link to a page that doesn't exist in that language throws an error,** just like a typing mistake in the name of a route. If a page is in [some languages only](#pages-in-some-languages-only), check it first:
 
 ```blade
-@if ($url = Localization::route('promo'))
-    <a href="{{ $url }}">Promo</a>
+@if (Route::has('promo'))
+    <a href="{{ route('promo') }}">Promo</a>
 @endif
 ```
 
-**Signed URLs** work the same way: `URL::signedRoute('download', $file)` or `URL::signedRoute('download.nl', $file)`. On a signed page, `Localization::url('nl')` is signed too, with the same expiry time. The exception is a visit with a parameter that your `signed` middleware ignores, such as `utm_source`: those links have no signature, so they give a 403.
+**The current page may not exist in every language.** `Localization::alternates()` leaves those languages out, so use that for a language switcher. `Localization::url('nl')` returns `null`, so you can choose a fallback: `Localization::url('nl') ?? route('home.nl')`.
 
 **Post forms to a localized URL,** such as `route('posts.store')`. Redirects and validation messages are then in the right language.
+
+### Signed URLs
+
+They work the same way as other links:
+
+```php
+URL::signedRoute('invoice', $invoice);    // in the current language
+URL::signedRoute('invoice.nl', $invoice); // in Dutch
+```
+
+On a signed page, the links to the other languages are signed too, with the same expiry time. So the language switcher keeps working.
+
+**Do you ignore parameters** with `validateSignatures(except: ['utm_source'])`? A visitor who opens a signed page with `?utm_source=...` then gets a 403 after switching language, because the package only signs links if the full URL has a valid signature.
 
 ## Language switcher and hreflang
 
@@ -212,6 +244,16 @@ Without a locale, it uses the current one:
 ```
 
 Only the languages in which the page exists are in the list. The query string stays, so `?page=2` is still there after switching. The list is empty on pages outside `Route::localized()`, on the 404 page of an unknown URL, and on a page that is the direct answer to a POST request.
+
+To always show every language, link to the homepage if the page doesn't exist in that language:
+
+```blade
+@foreach (Localization::locales() as $locale => $settings)
+    <a href="{{ Localization::url($locale) ?? Localization::route('home', locale: $locale) }}" hreflang="{{ str_replace('_', '-', $locale) }}">
+        {{ $settings['native'] }}
+    </a>
+@endforeach
+```
 
 For search engines, add this to your `<head>`:
 
@@ -250,7 +292,7 @@ Pass the model to a link, and it uses the slug of that language:
 route('posts.show.nl', $post); // /nl/berichten/mijn-bericht
 ```
 
-- **Return `null` if there is no slug in a language.** The language switcher then leaves that language out, and `Localization::route()` returns `null`. A fallback to another language would link to a page that may not exist.
+- **Return `null` if there is no slug in a language.** The language switcher then leaves that language out, and a link to it throws an error. A fallback to another language would link to a page that may not exist.
 - **Write `{post}` in the route, not `{post:slug}`.** With a column in the route, links to other languages get the slug of the current one.
 - **`spatie/laravel-sluggable` 4** already has this method in its `HasTranslatableSlug` trait, so there you only add the interface.
 
@@ -264,16 +306,15 @@ Route::fallback(FallbackController::class);
 
 Laravel uses it for every GET URL without a page:
 
-| Situation | Example | Result |
-|---|---|---|
-| Every locale has a prefix | `/about` | 302 to the language of the visitor, such as `/nl/over-ons` |
-| The default locale has no prefix | `/en/about` | 301 to `/about` |
-| No such page | `/nl/nope` | Your normal 404 page, in Dutch |
+| URL | Result |
+|---|---|
+| `/` | 302 to the home page in the language of the visitor, such as `/nl` |
+| `/about` | 302 to the page in the language of the visitor, such as `/nl/over-ons` |
+| `/nl/nope` | Your normal 404 page, in Dutch |
 
-Without that line, all of these are a 404 page. If every locale has a prefix, that includes `/`.
+Without that line, all of these are a 404 page, including `/`.
 
 - **Other error pages** are in the language of the URL too, such as maintenance mode or an expired form. They don't need the fallback route. With your own `App\Exceptions\Handler` class, see the [upgrade guide](UPGRADING.md#what-works-differently). Only a page made with `php artisan down --render` has one language, because it's a fixed file.
-- **If the default locale has no prefix, `/` and `/about` never redirect.** A link then opens in the same language for everyone.
 - **Models are never looked up for a redirect.** `/invoices/12` goes to `/nl/invoices/12` whether that invoice exists or not, so a guest can't find out which private pages exist.
 - **A translated slug stays in its own language,** because only the model knows the other ones. `/posts/my-post` goes to `/en/posts/my-post`, also for a Dutch visitor.
 - **The fallback route also runs its middleware,** in the default language. If your `web` group has a middleware that shows or redirects to another page, leave it out: `Route::fallback(...)->withoutMiddleware(ShowWaitingPage::class)`.
@@ -282,7 +323,7 @@ Without that line, all of these are a 404 page. If every locale has a prefix, th
 
 ## The language of the visitor
 
-This is only used for the first row of the table above: every locale has a prefix, and the URL has none.
+This decides where a URL without a language goes, such as `/` or `/about`. A URL with a language, such as `/nl/over-ons`, never redirects to another one.
 
 ```php
 // config/localization.php
@@ -473,10 +514,14 @@ List every locale in the config, and narrow it down in your tenant middleware:
 ```php
 config(['localization.locales' => Arr::only(config('localization.locales'), $tenant->locales)]);
 
-app()->setLocale($tenant->default_locale); // only if it has another default language
+app()->setLocale($tenant->default_locale);
 ```
 
 Pages in the other languages are then a 404, and they disappear from the language switcher. This also works with cached routes.
+
+**Don't forget `setLocale()` if a tenant doesn't have your `app.locale`.** Otherwise, `route('about')` links to a language without pages when you use it outside `Route::localized()`.
+
+**`route('about.fr')` also works if this tenant has no French,** so you can link to the website of another tenant. For links within the same website, only use the languages in `Localization::locales()`.
 
 **Your middleware must run before the one of this package.** If it doesn't, you get no error, and the other languages stay reachable. Putting it first in a route group is not enough, because Laravel sorts middleware. Either of these works:
 
