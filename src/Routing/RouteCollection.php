@@ -19,6 +19,25 @@ class RouteCollection extends BaseRouteCollection
     public function __construct(private ?Closure $cached = null) {}
 
     /**
+     * @param  iterable<Route>  $routes
+     */
+    public static function from(iterable $routes): self
+    {
+        $collection = new self;
+
+        foreach ($routes as $route) {
+            // The route of an opened page is called `about`, see registerCurrentRouteName().
+            if ($name = $route->getAction('localized')) {
+                $route->action['as'] = "{$name}.{$route->getAction('locale')}";
+            }
+
+            $collection->add($route);
+        }
+
+        return $collection;
+    }
+
+    /**
      * Laravel looks in the cached routes first, and then in a normal collection with the routes added later.
      * That second one can't be replaced from the outside.
      */

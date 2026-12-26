@@ -67,18 +67,14 @@ class LocalizationServiceProvider extends ServiceProvider
     protected function registerRoutes(): void
     {
         $router = $this->app['router'];
-        $routes = new RouteCollection;
+        $router->setRoutes(RouteCollection::from($router->getRoutes()));
 
-        foreach ($router->getRoutes() as $route) {
-            $routes->add($route);
-        }
-
-        $router->setRoutes($routes);
-
-        // Laravel makes a new collection when it loads the cached routes.
+        // Laravel makes a new collection when it loads the cached routes, and so does Livewire::test().
         $this->app->rebinding('routes', function ($app, $routes) {
             if ($routes instanceof CompiledRouteCollection) {
                 RouteCollection::addTo($routes);
+            } elseif (! $routes instanceof RouteCollection) {
+                $app['router']->setRoutes(RouteCollection::from($routes));
             }
         });
     }

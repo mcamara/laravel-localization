@@ -9,7 +9,7 @@ use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
 use Mcamara\Localization\Exceptions\MissingLocalizedRouteKey;
 
 /**
- * Laravel's URL generator with two small overrides. Keep it at these two.
+ * Laravel's URL generator with three small overrides. Keep it at these three.
  */
 class UrlGenerator extends LaravelUrlGenerator
 {
@@ -37,6 +37,15 @@ class UrlGenerator extends LaravelUrlGenerator
         }
 
         return parent::action($action, $parameters, $absolute);
+    }
+
+    /**
+     * Always use the collection of the router. When another package replaces it, we put ours back, and Laravel
+     * still announces the other one after that.
+     */
+    public function setRoutes($routes)
+    {
+        return parent::setRoutes(app('router')->getRoutes());
     }
 
     private function localizeParameters(Route $route, array $parameters, string $locale): array

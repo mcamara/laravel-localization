@@ -6,6 +6,7 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
+use Livewire\Component;
 use Livewire\Livewire;
 use Livewire\LivewireServiceProvider;
 use Mcamara\Localization\Localization;
@@ -176,5 +177,39 @@ class LivewireTest extends TestCase
                 'fr' => 'http://tenant.test/fr/posts/mon-article',
             ],
         ], $this->shown($this->update($snapshot, host: 'tenant.test')));
+    }
+
+    /** Livewire::test() replaces all routes to add its own page. */
+    #[DataProvider('cached')]
+    public function test_links_in_a_component_test(bool $cached): void
+    {
+        $this->registerRoutes($cached);
+        $component = new class extends Component
+        {
+            public function save()
+            {
+                return $this->redirectRoute('about');
+            }
+
+            public function render()
+            {
+                return '<a href="'.route('about').'"></a>';
+            }
+        };
+
+        // Opening a page changes the name of its route.
+        $this->get('/nl/over-ons')->assertOk();
+
+        foreach (['en' => 'http://localhost/about', 'nl' => 'http://localhost/nl/over-ons'] as $locale => $url) {
+            $this->app->setLocale($locale);
+
+            Livewire::test($component::class)->assertSeeHtml("href=\"{$url}\"")->call('save')->assertRedirect($url);
+
+            $this->assertSame($url, route('about'));
+            $this->assertSame('http://localhost/nl/over-ons', route('about.nl'));
+            $this->assertTrue(Route::has('about'));
+        }
+
+        $this->get('/nl/over-ons')->assertOk();
     }
 }
