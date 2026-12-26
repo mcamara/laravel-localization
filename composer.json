@@ -20,14 +20,17 @@
         "laravel/framework": "^12.0|^13.0"
     },
     "require-dev": {
+        "laravel/wayfinder": "^0.1.23|^1.0",
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.5.12",
         "tightenco/ziggy": "^2.0"
     },
     "suggest": {
+        "laravel/wayfinder": "Localized routes in TypeScript (^0.1.23)",
         "tightenco/ziggy": "Localized routes in JavaScript (^2.0)"
     },
     "conflict": {
+        "laravel/wayfinder": "<0.1.23",
         "tightenco/ziggy": "<2.0 || >=3.0"
     },
     "scripts": {

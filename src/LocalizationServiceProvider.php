@@ -4,6 +4,7 @@ namespace Mcamara\Localization;
 
 use Closure;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
@@ -17,6 +18,7 @@ use Illuminate\View\Compilers\BladeCompiler;
 use Mcamara\Localization\Detection\CookieStore;
 use Mcamara\Localization\Exceptions\PageNotFound;
 use Mcamara\Localization\Http\SetLocale;
+use Mcamara\Localization\Integrations\WayfinderHelper;
 use Mcamara\Localization\Integrations\ZiggyCommand;
 use Mcamara\Localization\Integrations\ZiggyDirective;
 use Mcamara\Localization\Routing\LocalizedRoutes;
@@ -43,6 +45,9 @@ class LocalizationServiceProvider extends ServiceProvider
         // Only used when the app has Ziggy. Without it, nothing asks for these classes.
         $this->app->bind(BladeRouteGenerator::class, ZiggyDirective::class);
         $this->app->bind(CommandRouteGenerator::class, ZiggyCommand::class);
+
+        // Only does something after `wayfinder:generate`.
+        $this->app['events']->listen(CommandFinished::class, WayfinderHelper::class);
 
         Router::macro('localized', function (Closure $routes, ?array $locales = null): void {
             app(LocalizedRoutes::class)->register($routes, $locales);
