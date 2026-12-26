@@ -3,7 +3,7 @@
 namespace Mcamara\Localization\Contracts;
 
 /**
- * For models with a different slug per locale.
+ * For models, or any other class, with a different slug per locale.
  */
 interface LocalizedUrlRoutable
 {

@@ -310,6 +310,8 @@ route('posts.show.nl', $post); // /nl/berichten/mijn-bericht
 
 - **Return `null` if there is no slug in a language.** The language switcher then leaves that language out, and a link to it throws an error. A fallback to another language would link to a page that may not exist.
 - **`{post}` and `{post:slug}` both work,** as always in Laravel. If you leave out `getRouteKeyName()`, the route key is the id, so write `{post:slug}` in your routes.
+- **Use `Post $post` in your controller.** If you look up the post yourself with a `string $slug`, the language switcher doesn't know the other slugs. Tell it which post it is: `$request->route()->setParameter('slug', $post);`
+- **It doesn't have to be a model.** Any class with `LocalizedUrlRoutable` works, for example for pages from an API.
 
 **With `HasTranslatableSlug` from `spatie/laravel-sluggable`,** you only need the interface, `getRouteKeyName()` and this method:
 

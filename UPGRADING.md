@@ -187,7 +187,7 @@ use Mcamara\LaravelLocalization\Interfaces\LocalizedUrlRoutable;
 use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
 ```
 
-Return `null` from `getLocalizedRouteKey()` if the model has no slug in that language. This also replaces the `routes.translation` event.
+Return `null` from `getLocalizedRouteKey()` if the model has no slug in that language. This also replaces the `routes.translation` event. If your controller looks up the model itself, [give it to the route](README.md#translated-slugs) too.
 
 If your models have a slug per language without this interface, for example in the columns `slug_nl` and `slug_fr`, add it. You can then pass the model to `route()`, and your language switcher leaves out the languages without a slug.
 
