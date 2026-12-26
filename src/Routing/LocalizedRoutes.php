@@ -121,7 +121,7 @@ class LocalizedRoutes
             'localized' => $name,
         ]);
 
-        $path = $this->translation($name, $locale) ?? $original->uri();
+        $path = $this->path($original, $locale);
         $route->setUri(trim($prefix.'/'.trim($path, '/'), '/') ?: '/');
 
         // `{post:slug}` in the route file also counts for a translation that says `{post}`.
@@ -160,19 +160,43 @@ class LocalizedRoutes
     }
 
     /**
-     * The path in the app's own file, or else in the package that was added last.
+     * The path in the app's own file, or else in the package that was added last, or else in the route file.
      */
-    private function translation(string $name, string $locale): ?string
+    private function path(Route $original, string $locale): string
     {
         foreach ([$this->app->langPath(), ...array_reverse($this->paths)] as $directory) {
-            $path = Arr::get($this->translationsIn("{$directory}/{$locale}/routes.php"), $name);
+            $file = "{$directory}/{$locale}/routes.php";
+            $path = Arr::get($this->translationsIn($file), $original->getName());
 
-            if (is_string($path)) {
-                return $path;
+            if (! is_string($path)) {
+                continue;
             }
+
+            // With another name, the controller would get an empty model instead of an error.
+            if ($this->parameters($path) !== $this->parameters($original->uri())) {
+                throw new LogicException(
+                    "The path [{$path}] for the route [{$original->getName()}] in {$file} needs the same parameters as [{$original->uri()}]."
+                );
+            }
+
+            return $path;
         }
 
-        return null;
+        return $original->uri();
+    }
+
+    /**
+     * The names in the path, sorted because a translation can use another order.
+     *
+     * @return list<string>
+     */
+    private function parameters(string $path): array
+    {
+        // A new route, because a route remembers its names and would pass them on to its copies.
+        $names = (new Route('GET', $path, null))->parameterNames();
+        sort($names);
+
+        return $names;
     }
 
     /**

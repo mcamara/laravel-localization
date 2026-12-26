@@ -2,6 +2,7 @@
 
 namespace Mcamara\Localization\Tests;
 
+use Illuminate\Support\Facades\File;
 use Mcamara\Localization\LocalizationServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 
@@ -47,6 +48,24 @@ abstract class TestCase extends Orchestra
 
             $router->setCompiledRoutes(eval('return '.var_export($routes->compile(), true).';'));
         }
+    }
+
+    /**
+     * Replaces the files in tests/lang.
+     *
+     * @param  array<string, array<string, string>>  $paths  locale => route name => path
+     */
+    protected function translate(array $paths): void
+    {
+        $directory = sys_get_temp_dir().'/localization-'.bin2hex(random_bytes(8));
+        $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($directory));
+
+        foreach ($paths as $locale => $translations) {
+            File::makeDirectory("{$directory}/{$locale}", recursive: true);
+            File::put("{$directory}/{$locale}/routes.php", '<?php return '.var_export($translations, true).';');
+        }
+
+        $this->app->useLangPath($directory);
     }
 
     /** @param array<string, string|int> $pages URL => content, or a status code */
