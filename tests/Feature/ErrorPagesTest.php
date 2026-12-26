@@ -93,6 +93,26 @@ class ErrorPagesTest extends TestCase
         $this->assertErrors(['http://site.eu/nope' => 'en', 'http://site.eu/nl/nope' => 'nl']);
     }
 
+    /** Otherwise, a link to the homepage in the header breaks the error page. */
+    public function test_the_app_locale_is_not_one_of_the_locales(): void
+    {
+        config(['app.locale' => 'en', 'localization.locales' => ['nl' => ['prefix' => 'nl'], 'fr' => ['prefix' => 'fr']]]);
+        $this->pages();
+
+        $this->assertErrors(['/nope' => '404 nl nl /nl/over-ons', '/fr/nope' => '404 fr nl /fr/about']);
+    }
+
+    public function test_the_app_locale_is_not_one_of_the_locales_on_a_domain(): void
+    {
+        config(['app.locale' => 'en', 'localization.locales' => [
+            'nl' => ['prefix' => 'nl', 'domain' => 'site.be'], 'fr' => ['prefix' => 'fr', 'domain' => 'site.be'], 'de' => ['prefix' => 'de', 'domain' => 'site.de'],
+        ]]);
+        $this->app->make(ExceptionHandler::class)->renderable(fn (HttpException $e) => response(app()->getLocale()));
+        Route::fallback(FallbackController::class);
+
+        $this->assertErrors(['http://site.be/nope' => 'nl', 'http://site.de/nope' => 'de', 'http://other.com/nope' => 'nl']);
+    }
+
     public function test_locales_that_are_not_active_are_ignored(): void
     {
         $this->pages();

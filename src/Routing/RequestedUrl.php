@@ -89,14 +89,17 @@ class RequestedUrl
         }
 
         $locales = $this->locales($request);
+        $default = $this->localization->defaultLocale();
+
+        // An error page with links can't use an "app.locale" without pages.
+        $keep = isset($this->localization->locales()[app()->getLocale()]) ? null : $default;
 
         // Without domains, `/nope` keeps the locale of the app. A domain says more than that.
         if (array_filter(array_column($locales, 'domain')) === []) {
-            return null;
+            return $keep;
         }
 
-        return $this->hiddenLocale($request)
-            ?? (isset($locales[$this->localization->defaultLocale()]) ? null : array_key_first($locales));
+        return $this->hiddenLocale($request) ?? (isset($locales[$default]) ? $keep : array_key_first($locales));
     }
 
     /**

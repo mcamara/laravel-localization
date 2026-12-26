@@ -218,9 +218,9 @@ class EarlyErrorsTest extends TestCase
     /** Otherwise, the developer sees an error about the error page. */
     public function test_a_mistake_in_the_config_still_shows_its_own_error(): void
     {
-        foreach ([['en', 'nl'], ['nl' => 'Dutch'], []] as $locales) {
+        foreach (['404 en 0' => ['en', 'nl'], '404 nl nl' => ['nl' => 'Dutch'], '404 en ' => []] as $expected => $locales) {
             config(['localization.locales' => $locales]);
-            $this->assertErrors(['/nl/nope' => $locales === [] ? '404 en ' : '404 en '.array_key_first($locales)]);
+            $this->assertErrors(['/nl/nope' => $expected]);
         }
     }
 
