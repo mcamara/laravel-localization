@@ -6,8 +6,11 @@ use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\UrlGenerationException;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
+use Mcamara\Localization\Exceptions\MissingLocalizedRouteKey;
+use Mcamara\Localization\Facades\Localization;
 use Mcamara\Localization\LocalizationServiceProvider;
 use Mcamara\Localization\Tests\Fixtures\PageController;
 use Mcamara\Localization\Tests\Fixtures\Post;
@@ -69,6 +72,50 @@ class LinksTest extends TestCase
                 $this->assertStringContainsString('not defined', $e->getMessage());
             }
         }
+    }
+
+    #[DataProvider('cached')]
+    public function test_links_with_the_locale_as_an_argument(bool $cached): void
+    {
+        $this->links($cached);
+        $post = new Post(['id' => 5, 'slugs' => ['en' => 'my-post', 'nl' => 'mijn-bericht']]);
+        $this->app->setLocale('nl');
+
+        $this->assertSame('http://localhost/nl/over-ons', Localization::route('about'));
+        $this->assertSame('http://localhost/about', Localization::route('about', locale: 'en'));
+        $this->assertSame('http://localhost/posts/my-post', Localization::route('posts.show', $post, 'en'));
+        $this->assertSame('/nl/berichten/mijn-bericht?page=2', Localization::route('posts.show', ['post' => $post, 'page' => 2], absolute: false));
+
+        $this->assertLinkFails(MissingLocalizedRouteKey::class, 'has no route key for locale [fr].', fn () => Localization::route('posts.show', $post, 'fr'));
+        $this->assertLinkFails(RouteNotFoundException::class, 'Route [promo.nl] not defined.', fn () => Localization::route('promo'));
+        $this->assertLinkFails(RouteNotFoundException::class, 'Route [abuot.en] not defined.', fn () => Localization::route('abuot', locale: 'en'));
+        $this->assertLinkFails(RouteNotFoundException::class, 'Route [about.de] not defined.', fn () => Localization::route('about', locale: 'de'));
+        $this->assertLinkFails(RouteNotFoundException::class, 'Route [plain.nl] not defined.', fn () => Localization::route('plain'));
+    }
+
+    /** The link can be for the website of another tenant, which has other locales. */
+    #[DataProvider('cached')]
+    public function test_links_to_a_locale_that_is_not_active(bool $cached): void
+    {
+        $this->links($cached);
+        config(['localization.locales' => Arr::only(config('localization.locales'), ['en', 'nl'])]);
+
+        $this->assertSame('/fr/about', route('about.fr', absolute: false));
+        $this->assertSame('/fr/about', Localization::route('about', locale: 'fr', absolute: false));
+    }
+
+    private function assertLinkFails(string $exception, string $message, callable $link): void
+    {
+        try {
+            $url = $link();
+        } catch (\Exception $e) {
+            $this->assertInstanceOf($exception, $e);
+            $this->assertStringContainsString($message, $e->getMessage());
+
+            return;
+        }
+
+        $this->fail("No exception, but {$url}");
     }
 
     #[DataProvider('cached')]

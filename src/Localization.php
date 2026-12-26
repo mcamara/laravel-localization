@@ -10,9 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
-use Mcamara\Localization\Exceptions\MissingLocalizedRouteKey;
 use Mcamara\Localization\Routing\LocalizedRoutes;
-use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 /**
  * Always uses app() instead of keeping the application. Laravel Octane gives every request its own copy, and this
@@ -48,27 +46,11 @@ class Localization
     }
 
     /**
-     * The URL of a localized route, or null if the page doesn't exist in that locale. An unknown route or locale throws.
+     * The same as Laravel's route("{$name}.{$locale}"), with the current locale as the default.
      */
-    public function route(string $name, mixed $parameters = [], ?string $locale = null, bool $absolute = true): ?string
+    public function route(string $name, mixed $parameters = [], ?string $locale = null, bool $absolute = true): string
     {
-        $locale ??= app()->getLocale();
-
-        if (! isset($this->locales()[$locale])) {
-            throw new RouteNotFoundException(sprintf(
-                'Cannot link to route [%s]: the locale [%s] is not active, only [%s].', $name, $locale, implode(', ', array_keys($this->locales()))
-            ));
-        }
-
-        if ($route = $this->findRoute($name, $locale)) {
-            return $this->link($route, $parameters, $absolute);
-        }
-
-        if (! $this->isLocalizedName($name)) {
-            throw new RouteNotFoundException("Route [{$name}] not defined in Route::localized().");
-        }
-
-        return null;
+        return route($name.'.'.($locale ?? app()->getLocale()), $parameters, $absolute);
     }
 
     /**
@@ -134,9 +116,10 @@ class Localization
         }
 
         try {
-            return $this->link($target, $this->parametersOf($route));
+            return app('url')->toRoute($target, $this->parametersOf($route), true);
         } catch (UrlGenerationException) {
-            // The visitor opened `/search/{term}`. Laravel sees braces in a value as a forgotten parameter.
+            // The model has no slug in this locale, or the visitor opened `/search/{term}`. Laravel sees braces in a
+            // value as a forgotten parameter.
             return null;
         }
     }
@@ -214,29 +197,6 @@ class Localization
         $route = app('router')->getRoutes()->getByName("{$name}.{$locale}");
 
         return $route?->getAction('locale') === $locale ? $route : null;
-    }
-
-    private function link(Route $route, mixed $parameters, bool $absolute = true): ?string
-    {
-        try {
-            return app('url')->toRoute($route, $parameters, $absolute);
-        } catch (MissingLocalizedRouteKey) {
-            return null;
-        }
-    }
-
-    /**
-     * Also in locales that are not active, for example because the tenant doesn't use them.
-     */
-    private function isLocalizedName(string $name): bool
-    {
-        foreach (app('router')->getRoutes() as $route) {
-            if ($route->getAction('localized') === $name) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private function isLocalizedPage(Route $route): bool

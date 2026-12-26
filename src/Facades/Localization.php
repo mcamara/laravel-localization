@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Facade;
 /**
  * @method static array<string, array<string, mixed>> locales()
  * @method static string|null defaultLocale()
- * @method static string|null route(string $name, mixed $parameters = [], ?string $locale = null, bool $absolute = true)
+ * @method static string route(string $name, mixed $parameters = [], ?string $locale = null, bool $absolute = true)
  * @method static string|null url(string $locale)
  * @method static array<string, string> alternates()
  * @method static void loadRoutesFrom(string $path)

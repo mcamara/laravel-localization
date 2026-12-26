@@ -3,7 +3,6 @@
 namespace Mcamara\Localization\Tests\Feature;
 
 use Illuminate\Http\Request;
-use Illuminate\Routing\Exceptions\UrlGenerationException;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
@@ -11,7 +10,6 @@ use Mcamara\Localization\Facades\Localization;
 use Mcamara\Localization\Tests\Fixtures\Post;
 use Mcamara\Localization\Tests\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
-use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 class AlternatesTest extends TestCase
 {
@@ -99,56 +97,6 @@ class AlternatesTest extends TestCase
         $this->assertSame(['nl', 'fr'], array_keys($this->get('/nl/over-ons')->json()));
         $this->assertNull(Localization::url('en'));
         $this->assertNull(Localization::url('xx'));
-
-        // The page exists, but only in a locale that this tenant doesn't use.
-        config(['localization.locales' => ['fr' => ['prefix' => 'fr']]]);
-        $this->assertNull(Localization::route('promo', locale: 'fr'));
-    }
-
-    #[DataProvider('mistakes')]
-    public function test_route_throws_if_the_route_or_locale_is_unknown(string $name, ?string $locale, string $message): void
-    {
-        foreach ([false, true] as $cached) {
-            $this->refreshApplication();
-            $this->pages($cached);
-            $this->app->setLocale('nl_BE');
-
-            try {
-                $this->fail('No error, but '.var_export(Localization::route($name, locale: $locale), true));
-            } catch (RouteNotFoundException $e) {
-                $this->assertSame($message, $e->getMessage());
-            }
-        }
-    }
-
-    public static function mistakes(): array
-    {
-        return [
-            'unknown locale' => ['about', 'de', 'Cannot link to route [about]: the locale [de] is not active, only [en, nl, fr].'],
-            'unknown current locale' => ['about', null, 'Cannot link to route [about]: the locale [nl_BE] is not active, only [en, nl, fr].'],
-            'typing mistake' => ['abuot', 'nl', 'Route [abuot] not defined in Route::localized().'],
-            'outside the group' => ['outside', 'nl', 'Route [outside] not defined in Route::localized().'],
-        ];
-    }
-
-    #[DataProvider('cached')]
-    public function test_route_returns_null_if_the_page_does_not_exist(bool $cached): void
-    {
-        $this->pages($cached);
-        $draft = new Post(['id' => 5, 'slugs' => ['en' => 'draft', 'nl' => 'draft-nl']]);
-
-        $this->assertSame('http://localhost/promo', Localization::route('promo'));
-        $this->assertSame('http://localhost/nl/articles/draft-nl', Localization::route('articles.show', $draft, 'nl'));
-        $this->assertSame('/nl/articles/draft-nl', Localization::route('articles.show', ['article' => $draft], 'nl', absolute: false));
-        $this->assertNull(Localization::route('articles.show', $draft, 'fr'));
-        $this->assertNull(Localization::route('promo', locale: 'fr'));
-
-        $this->app->setLocale('nl');
-        $this->assertSame('http://localhost/nl/over-ons', Localization::route('about'));
-
-        // A forgotten parameter is a mistake in the code, so it must not look like a missing page.
-        $this->expectException(UrlGenerationException::class);
-        Localization::route('articles.show');
     }
 
     public static function signedPages(): array
