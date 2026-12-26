@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Mcamara\Localization\Contracts\DetectsLocale;
 use Mcamara\Localization\Detection\BrowserPreference;
-use Mcamara\Localization\Routing\RedirectController;
+use Mcamara\Localization\Routing\FallbackController;
 use Mcamara\Localization\Tests\Fixtures\PageController;
 use Mcamara\Localization\Tests\Fixtures\Post;
 use Mcamara\Localization\Tests\Fixtures\SetTenant;
@@ -23,11 +23,11 @@ class RedirectsTest extends TestCase
         'fr' => ['prefix' => 'fr'],
     ];
 
-    private function pages(bool $cached = false, array $locales = self::PREFIXED, bool $fallback = true): void
+    private function pages(bool $cached = false, array $locales = self::PREFIXED): void
     {
         config(['localization.locales' => $locales]);
 
-        Route::middleware('web')->group(function () use ($fallback) {
+        Route::middleware('web')->group(function () {
             Route::get('plain', [PageController::class, 'plain'])->name('plain');
 
             Route::localized(function () {
@@ -42,9 +42,7 @@ class RedirectsTest extends TestCase
             // After everything else, as in an app with pages from a CMS.
             Route::localized(fn () => Route::get('{slug}', fn (string $slug) => "cms {$slug}")->name('cms')->where('slug', '[a-z]+-cms'));
 
-            if ($fallback) {
-                Route::fallback(RedirectController::class);
-            }
+            Route::fallback(FallbackController::class);
         });
 
         $this->routesAreReady($cached);
@@ -149,7 +147,7 @@ class RedirectsTest extends TestCase
             Route::localized(fn () => Route::get('dutch-french/{post}', [PageController::class, 'post'])->name('dutch-french'), ['nl', 'fr']);
             // Matches the same URLs in English, but it's another page.
             Route::localized(fn () => Route::get('{section}/{page}', [PageController::class, 'index'])->name('cms'), ['en']);
-            Route::fallback(RedirectController::class);
+            Route::fallback(FallbackController::class);
         });
 
         $this->routesAreReady($cached);
@@ -264,15 +262,10 @@ class RedirectsTest extends TestCase
         $this->assertPages(['/' => 'home en', '/about' => 'about en', '/over-ons' => 404]);
     }
 
-    public static function hiddenPrefix(): array
+    #[DataProvider('cached')]
+    public function test_the_prefix_of_a_hidden_locale_is_removed(bool $cached): void
     {
-        return ['uncached' => [false, false], 'cached' => [true, false], 'with a fallback route' => [false, true]];
-    }
-
-    #[DataProvider('hiddenPrefix')]
-    public function test_the_prefix_of_a_hidden_locale_is_removed(bool $cached, bool $fallback): void
-    {
-        $this->pages($cached, ['en' => ['prefix' => null], 'nl' => ['prefix' => 'nl']], $fallback);
+        $this->pages($cached, ['en' => ['prefix' => null], 'nl' => ['prefix' => 'nl']]);
 
         foreach ([
             '/en' => '', '/en/about' => '/about', '/en/about?a=1' => '/about?a=1', '/en/number/5' => '/number/5', '/en/page-cms' => '/page-cms',
@@ -280,16 +273,16 @@ class RedirectsTest extends TestCase
             $this->get($url)->assertStatus(301)->assertHeader('Location', "http://localhost{$expected}");
         }
 
-        foreach (['/en/nope', '/en/plain', '/en//evil.com', '/english'] as $url) {
+        foreach (['/en/nope', '/en/plain', '/en//evil.com', '/english', '/enabout'] as $url) {
             $this->get($url)->assertNotFound();
         }
 
-        $this->post('/en/about')->assertStatus($fallback ? 405 : 404);
+        $this->post('/en/about')->assertStatus(405);
     }
 
     public function test_a_prefix_of_another_locale_is_not_removed(): void
     {
-        $this->pages(locales: ['en' => ['prefix' => null], 'en_US' => ['prefix' => 'en']], fallback: false);
+        $this->pages(locales: ['en' => ['prefix' => null], 'en_US' => ['prefix' => 'en']]);
 
         Route::localized(fn () => Route::get('british', [PageController::class, 'index'])->name('british'), ['en']);
 
@@ -305,7 +298,7 @@ class RedirectsTest extends TestCase
             Route::get('{slug}', [PageController::class, 'index'])->name('cms');
         });
         Route::localized(fn () => Route::get('{any}', [PageController::class, 'index'])->name('any')->where('any', '.*'), ['en']);
-        Route::fallback(RedirectController::class);
+        Route::fallback(FallbackController::class);
         $this->routesAreReady($cached);
 
         // `/nl/{slug}` matches `/nl/about` too, but `about` is a page of its own.
@@ -319,6 +312,7 @@ class RedirectsTest extends TestCase
             Route::get('about', [PageController::class, 'index'])->name('about');
             Route::get('{any}', [PageController::class, 'index'])->name('any')->where('any', '.*');
         });
+        Route::fallback(FallbackController::class);
         $this->routesAreReady($cached);
 
         $this->get('/en/about')->assertStatus(301)->assertHeader('Location', 'http://localhost/about');
@@ -329,7 +323,7 @@ class RedirectsTest extends TestCase
     {
         config(['localization.locales' => self::PREFIXED]);
         Route::localized(fn () => Route::fallback(fn () => abort(404))->name('fallback'));
-        Route::fallback(RedirectController::class);
+        Route::fallback(FallbackController::class);
         $this->routesAreReady();
 
         $this->assertRedirects(['/nope' => 404, '/nl/nope' => 404]);
@@ -339,7 +333,7 @@ class RedirectsTest extends TestCase
     {
         config(['localization.locales' => self::PREFIXED]);
         Route::localized(fn () => Route::get('about', [PageController::class, 'index'])->name('about'));
-        Route::fallback(RedirectController::class);
+        Route::fallback(FallbackController::class);
         $this->routesAreReady();
 
         $this->assertRedirects(['/about' => '/nl/over-ons'], ['Accept-Language' => 'nl']);
@@ -349,7 +343,7 @@ class RedirectsTest extends TestCase
     {
         config(['localization.locales' => self::PREFIXED]);
         Route::localized(fn () => Route::get('about', [PageController::class, 'index'])->name('about'));
-        Route::any('{any}', fn (Request $request) => $request->is('cms') ? 'cms' : app(RedirectController::class)($request))->where('any', '.*');
+        Route::any('{any}', fn (Request $request) => $request->is('cms') ? 'cms' : app(FallbackController::class)($request))->where('any', '.*');
         $this->routesAreReady();
 
         $this->assertRedirects(['/about' => '/en/about', '/nope' => 404]);

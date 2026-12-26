@@ -35,7 +35,7 @@ class LocalizedRoutesTest extends TestCase
 
         $this->assertPages([
             '/' => 'home en', '/nl' => 'home nl', '/fr' => 'home fr',
-            '/about' => 'about en', '/nl/over-ons' => 'about nl', '/fr/about' => 'about fr', '/nl/about' => 404, '/en/about' => 301,
+            '/about' => 'about en', '/nl/over-ons' => 'about nl', '/fr/about' => 'about fr', '/nl/about' => 404, '/en/about' => 404,
             '/admin/users' => 'admin.users en', '/nl/beheer/gebruikers' => 'admin.users nl', '/fr/admin/users' => 'admin.users fr', '/nl/admin/roles' => 'admin.roles nl',
             '/nl/number/5' => 'number nl 5', '/nl/number/five' => 404,
             '/nl/photos' => 'photos.index nl', '/fr/photos/7' => 'photos.show fr 7',

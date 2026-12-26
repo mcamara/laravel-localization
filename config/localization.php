@@ -38,7 +38,7 @@ return [
     | Only used when every locale has a prefix and a URL doesn't have one, such
     | as "/about". That also needs the fallback route in routes/web.php:
     |
-    |     Route::fallback(RedirectController::class);
+    |     Route::fallback(FallbackController::class);
     |
     | The first one in "detect" that knows an active locale wins. "remember"
     | saves the locale of every localized page the visitor opens, so the last

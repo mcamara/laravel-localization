@@ -6,7 +6,6 @@ use Closure;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
-use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Routing\CompiledRouteCollection;
@@ -16,7 +15,6 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\Compilers\BladeCompiler;
 use Mcamara\Localization\Detection\CookieStore;
-use Mcamara\Localization\Exceptions\PageNotFound;
 use Mcamara\Localization\Http\SetLocale;
 use Mcamara\Localization\Integrations\WayfinderHelper;
 use Mcamara\Localization\Integrations\ZiggyCommand;
@@ -24,9 +22,6 @@ use Mcamara\Localization\Integrations\ZiggyDirective;
 use Mcamara\Localization\Routing\LocalizedRoutes;
 use Mcamara\Localization\Routing\RouteCollection;
 use Mcamara\Localization\Routing\UrlGenerator;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Throwable;
 use Tighten\Ziggy\BladeRouteGenerator;
 use Tighten\Ziggy\CommandRouteGenerator;
 
@@ -51,7 +46,6 @@ class LocalizationServiceProvider extends ServiceProvider
     {
         $this->bootPublishing();
         $this->bootBladeComponents();
-        $this->bootErrorPages();
         $this->bootCookies();
         $this->bootMiddlewarePriority();
         $this->bootLivewire();
@@ -149,20 +143,6 @@ class LocalizationServiceProvider extends ServiceProvider
     {
         $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade) {
             $blade->componentNamespace('Mcamara\\Localization\\View', 'localization');
-        });
-    }
-
-    /**
-     * Runs before the error handling of the app, so its own 404 page gets the right locale too.
-     */
-    protected function bootErrorPages(): void
-    {
-        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler) {
-            if (method_exists($handler, 'map')) {
-                foreach ([NotFoundHttpException::class, MethodNotAllowedHttpException::class] as $exception) {
-                    $handler->map($exception, fn (Throwable $e) => app(PageNotFound::class)(app('request'), $e));
-                }
-            }
         });
     }
 

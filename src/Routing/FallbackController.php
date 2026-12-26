@@ -12,11 +12,11 @@ use Mcamara\Localization\Localization;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Redirects `/about` to the language of the visitor, when every locale has a prefix.
+ * Handles every URL without a page. Add it at the end of routes/web.php:
  *
- * Route::fallback(RedirectController::class);
+ * Route::fallback(FallbackController::class);
  */
-class RedirectController
+class FallbackController
 {
     public function __construct(
         private Localization $localization,
@@ -26,17 +26,55 @@ class RedirectController
 
     public function __invoke(Request $request): RedirectResponse
     {
-        // With a hidden locale, a URL without a prefix always means that locale.
-        if (! $request->isMethodSafe() || $this->url->hiddenLocale($request) || $this->url->prefixLocale($request)) {
-            throw new NotFoundHttpException;
+        if ($request->isMethodSafe() && $redirect = $this->redirect($request)) {
+            return $redirect;
         }
 
+        if ($locale = $this->localeOfErrorPage($request)) {
+            $this->localization->useLocale($locale);
+        }
+
+        throw new NotFoundHttpException;
+    }
+
+    private function redirect(Request $request): ?RedirectResponse
+    {
+        // `/nl/nope` already says which language it is.
+        if ($this->url->prefixLocale($request)) {
+            return null;
+        }
+
+        $hidden = $this->url->hiddenLocale($request);
+
+        return $hidden === null ? $this->toVisitorLocale($request) : $this->withoutPrefix($request, $hidden);
+    }
+
+    /**
+     * `/en/about` goes to `/about` when English has no prefix.
+     */
+    private function withoutPrefix(Request $request, string $locale): ?RedirectResponse
+    {
+        if (! $request->is($locale, "{$locale}/*")) {
+            return null;
+        }
+
+        $route = $this->url->match($request, substr(ltrim($request->getPathInfo(), '/'), strlen($locale)), $locale);
+        $url = $route ? $this->localization->urlOf($route, $locale) : null;
+
+        return $url === null ? null : $this->redirectTo($url, $request, 301);
+    }
+
+    /**
+     * `/about` goes to `/nl/over-ons` for a Dutch visitor, when every locale has a prefix.
+     */
+    private function toVisitorLocale(Request $request): ?RedirectResponse
+    {
         $default = $this->localization->defaultLocale();
         $locales = $this->visitor->sort($request, array_keys($this->url->locales($request)), $default);
         $routes = $this->matches($request, $locales);
 
         if ($routes === []) {
-            throw new NotFoundHttpException;
+            return null;
         }
 
         if ($this->hasTranslatedSlug($routes[0])) {
@@ -45,14 +83,38 @@ class RedirectController
 
         foreach ($locales as $locale) {
             if ($url = $this->localization->urlOf($routes[0], $locale)) {
-                $query = $request->getQueryString();
-
-                return (new RedirectResponse($query === null ? $url : "{$url}?{$query}"))
-                    ->setVary(['Accept-Language', 'Cookie']);
+                return $this->redirectTo($url, $request, 302)->setVary(['Accept-Language', 'Cookie']);
             }
         }
 
-        throw new NotFoundHttpException;
+        return null;
+    }
+
+    private function redirectTo(string $url, Request $request, int $status): RedirectResponse
+    {
+        $query = $request->getQueryString();
+
+        return new RedirectResponse($query === null ? $url : "{$url}?{$query}", $status);
+    }
+
+    /**
+     * The language of the prefix or domain, or null for the default locale of the app.
+     */
+    private function localeOfErrorPage(Request $request): ?string
+    {
+        if ($locale = $this->url->prefixLocale($request)) {
+            return $locale;
+        }
+
+        $locales = $this->url->locales($request);
+
+        // Without domains, `/nope` keeps the locale of the app. A domain says more than that.
+        if (array_filter(array_column($locales, 'domain')) === []) {
+            return null;
+        }
+
+        return $this->url->hiddenLocale($request)
+            ?? (isset($locales[$this->localization->defaultLocale()]) ? null : array_key_first($locales));
     }
 
     /**
