@@ -28,9 +28,11 @@ class VisitorLocale
     {
         $preferred = [];
 
+        $candidates = in_array($default, $locales, true) ? [$default, ...$locales] : $locales;
+
         foreach ($this->config->get('localization.detect', []) as $detector) {
             foreach ((array) $this->container->make($detector)->detect($request) as $language) {
-                $preferred[] = $this->match($language, $locales);
+                array_push($preferred, ...$this->match($language, $candidates));
             }
         }
 
@@ -54,21 +56,26 @@ class VisitorLocale
     }
 
     /**
-     * `nl-BE` is `nl_BE` if that exists, otherwise `nl`, otherwise another kind of Dutch.
+     * `nl-BE` is `nl_BE` if that exists, then `nl`, then every other kind of Dutch. A page can be missing in the first.
+     *
+     * @param  list<string>  $locales
+     * @return list<string>
      */
-    private function match(string $language, array $locales): ?string
+    private function match(string $language, array $locales): array
     {
         $normalize = fn (string $locale) => strtolower(str_replace('-', '_', $locale));
         $base = fn (string $locale) => explode('_', $normalize($locale))[0];
 
+        $matches = [];
+
         foreach ([[$normalize, $normalize], [$base, $normalize], [$base, $base]] as [$wanted, $available]) {
             foreach ($locales as $locale) {
                 if ($wanted($language) === $available($locale)) {
-                    return $locale;
+                    $matches[] = $locale;
                 }
             }
         }
 
-        return null;
+        return $matches;
     }
 }

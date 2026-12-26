@@ -226,6 +226,28 @@ class RedirectsTest extends TestCase
         }
     }
 
+    public function test_another_region_goes_to_the_default_locale(): void
+    {
+        config(['app.locale' => 'en_GB']);
+        $this->pages(locales: ['en_US' => ['prefix' => 'us'], 'en_GB' => ['prefix' => 'uk'], 'nl_BE' => ['prefix' => 'be'], 'nl_NL' => ['prefix' => 'nl']]);
+
+        foreach (['en-US' => '/us/about', 'en-GB' => '/uk/about', 'en-AU' => '/uk/about', 'en' => '/uk/about', 'nl' => '/be/over-ons'] as $language => $url) {
+            $this->assertRedirects(['/about' => $url], ['Accept-Language' => $language]);
+        }
+    }
+
+    public function test_a_page_that_is_missing_in_the_best_region(): void
+    {
+        config(['app.locale' => 'en_GB']);
+        $this->pages(locales: ['nl' => ['prefix' => 'nl'], 'en_US' => ['prefix' => 'us'], 'en_GB' => ['prefix' => 'uk']]);
+        Route::localized(fn () => Route::get('sale', fn () => 'sale')->name('sale'), locales: ['nl', 'en_US']);
+        $this->routesAreReady();
+
+        foreach (['en-AU,nl;q=0.5' => '/us/sale', 'en-GB' => '/us/sale', 'nl' => '/nl/sale', 'fr' => '/nl/sale'] as $language => $url) {
+            $this->assertRedirects(['/sale' => $url], ['Accept-Language' => $language]);
+        }
+    }
+
     #[DataProvider('cached')]
     public function test_only_locales_of_the_current_domain(bool $cached): void
     {

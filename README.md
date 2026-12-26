@@ -356,6 +356,7 @@ class CountryPreference implements DetectsLocale
 }
 ```
 
+- **A region that you don't have** gets another one with the same language. With `en_US` and `en_GB`, a visitor with `en-AU` gets your default locale if that's one of them, and otherwise the first one in your config. If a page doesn't exist in that one, they get the other.
 - **`UserPreference`** needs Laravel's `HasLocalePreference` interface on your user model. The package never changes the user.
 - **The last language they used wins from the account.** Put `UserPreference` first if you want it the other way around.
 - **To change the language yourself,** redirect to a page in that language: `redirect(Localization::route('profile', locale: 'nl'))`. That page is then remembered.
