@@ -6,6 +6,17 @@ Version 3 registers one normal Laravel route per locale, instead of only the rou
 
 **You need Laravel 12 or 13 and PHP 8.2 or newer.**
 
+**The biggest change is when the language is set.** Version 2 did that while Laravel loaded your route files. So your whole app had a language very early, also on pages that have nothing to do with your translated routes. Version 3 does it in a middleware on the routes in `Route::localized()`, just before authentication and route model binding. Everything else uses your `app.locale`:
+
+| Your code runs in | Version 2 | Version 3 |
+|---|---|---|
+| A page in the group | The language of the URL | The language of the URL |
+| A page outside the group, such as an admin panel or an API | The language of the URL or the browser | `app.locale` |
+| Global middleware | The language of the URL or the browser | `app.locale` |
+| `boot()` of a service provider | Often the language of the URL or the browser | `app.locale` |
+
+This goes wrong without an error, so look for code that relied on it. [Step 3](#3-change-your-routes) shows what to do.
+
 - [1. Install it](#1-install-it)
 - [2. Move your config](#2-move-your-config)
 - [3. Change your routes](#3-change-your-routes)
@@ -107,6 +118,17 @@ Route::fallback(FallbackController::class);
 - **If you only used one of the session and cookie middleware,** change `detect` and `remember` in the config too. `localeSessionRedirect` is now `SessionPreference` and `SessionStore`, `localeCookieRedirect` is `CookiePreference` and `CookieStore`.
 - **If you used `localeViewPath`,** replace it with a middleware of your own that calls `View::addLocation(resource_path('views/'.app()->getLocale()))`.
 - **Remove the `LoadsTranslatedCachedRoutes` trait** and the call to `loadCachedRoutesUsing()`.
+- **Search your service providers for queries and translations in `boot()`,** such as `View::share()`. The language is not known there yet, so they silently use the default one. Use a callback instead:
+
+  ```php
+  // v2
+  View::share('menu', Page::orderByTranslation('title')->get());
+
+  // v3
+  View::composer('layouts.app', fn ($view) => $view->with('menu', Page::orderByTranslation('title')->get()));
+  ```
+
+  The same goes for the constructor of a controller that extends Laravel's `Controller`. Move that code to the method.
 
 ### 4. Check lang/{locale}/routes.php
 
@@ -150,7 +172,7 @@ return [
 - **A route that doesn't exist throws an error too.** `getURLFromRouteNameTranslated()` linked to the homepage. Look for models and pages with a link to a route that you removed. A package that links to a route the app can leave out checks it first: `Route::has("products.show.{$locale}")`.
 - **For links to the current page, use `Localization::alternates()`.** Code that makes them from the name of the current route breaks on pages with a parameter.
 - **If your app has its own `url` or `UrlGenerator`,** you probably don't need it anymore. Otherwise, let it extend `Mcamara\Localization\Routing\UrlGenerator`. Any other one throws an error, because translated slugs and `action()` would give the wrong link.
-- **If you extended the `LaravelLocalization` class** to change the languages, see [Tenants](README.md#tenants).
+- **If you extended the `LaravelLocalization` class** to change the languages, see [Tenants](README.md#tenants). If you added your own methods, move them to a class of your own. `Localization::locales()` gives you everything from the config.
 - **An extra parameter ends up in the query string,** as always in Laravel. Version 2 ignored it.
 
 ### 6. Update your models
@@ -167,7 +189,13 @@ use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
 
 Return `null` from `getLocalizedRouteKey()` if the model has no slug in that language. This also replaces the `routes.translation` event.
 
-If your models have a slug per language without this interface, for example in the columns `slug_nl` and `slug_fr`, add it. You can then pass the model to `route()`, and a language without a slug is left out instead of throwing an error.
+If your models have a slug per language without this interface, for example in the columns `slug_nl` and `slug_fr`, add it. You can then pass the model to `route()`, and your language switcher leaves out the languages without a slug.
+
+**Check your sitemaps, search results and other lists of models.** `route()` throws an error for a model without a slug in that language, so skip those first:
+
+```php
+$posts->filter(fn (Post $post) => $post->getLocalizedRouteKey($locale))
+```
 
 ### 7. Update your language switcher
 
@@ -224,7 +252,7 @@ Open a page of every type in every language too, also with a model that has no s
 - **A POST to a URL without a locale** is a 405 if every locale has a prefix. Version 2 accepted it, so check your JavaScript, apps and other sites that post to yours. A GET on a URL that only accepts POST is now a 404.
 - **The `locale` cookie of version 2 is not used,** because it was encrypted. Returning visitors get the language of their browser once.
 - **Links in mails and notifications** are in the language of the mail, not of the page that sent it. That language must be in your config: with `nl_BE` as the language of a user and only `nl` in the config, `route()` throws an error.
-- **The language is not known yet in `boot()`** of a service provider, and in the constructor of a controller that extends Laravel's `Controller`. Listen to Laravel's `LocaleUpdated` event, or move the code to the method of the controller.
+- **Links with special characters are encoded,** as always in Laravel: `/privé` is `/priv%C3%A9`. Browsers show both the same. If you store or compare paths, use `rawurldecode()` first.
 - **The page of an expired form** is in the default language if your app has its own `App\Exceptions\Handler`. Set the locale earlier to fix that:
 
   ```php
