@@ -128,6 +128,7 @@ class RedirectsTest extends TestCase
 
         $this->assertRedirects([
             '/users/1' => '/nl/users/1', '/blog/my-post' => '/en/blog/my-post', '/camel/my-post' => '/en/camel/my-post', '/posts-by-id/12' => '/nl/berichten-op-id/12',
+            '/posts-by-slug/my-post' => '/en/posts-by-slug/my-post',
         ], ['Accept-Language' => 'nl']);
     }
 
@@ -139,6 +140,7 @@ class RedirectsTest extends TestCase
             Route::localized(function () {
                 Route::get('posts/{post}', [PageController::class, 'post'])->name('posts.show');
                 Route::get('posts-by-id/{post:id}', [PageController::class, 'post'])->name('posts.by-id');
+                Route::get('posts-by-slug/{post:slug}', [PageController::class, 'post'])->name('posts.by-slug');
                 Route::get('blog/{post}', [PageController::class, 'post'])->name('blog');
                 Route::get('camel/{blog_post}', fn (Post $blogPost) => 'camel')->name('camel');
                 Route::get('injected/{id}', fn (Post $post, string $id) => 'injected')->name('injected');

@@ -130,8 +130,8 @@ class FallbackController
     {
         foreach ($route->signatureParameters(LocalizedUrlRoutable::class) as $parameter) {
             foreach ([$parameter->getName(), Str::snake($parameter->getName())] as $name) {
-                // `{post:id}` asks for a specific column, which is the same in every locale.
-                if (in_array($name, $route->parameterNames(), true) && ! $route->bindingFieldFor($name)) {
+                // `{post:id}` is the same in every locale. Any other column can be a translated slug.
+                if (in_array($name, $route->parameterNames(), true) && $route->bindingFieldFor($name) !== 'id') {
                     return true;
                 }
             }
