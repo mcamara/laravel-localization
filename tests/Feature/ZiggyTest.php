@@ -66,7 +66,7 @@ class ZiggyTest extends TestCase
      * Opens the page and runs JavaScript on it, with Ziggy's own code.
      *
      * @param  list<string>  $code
-     * @return array{results: list<mixed>, errors: list<string>}
+     * @return list<mixed>
      */
     private function visit(string $url, array $code, string $view = '@routes', bool $imported = false): array
     {
@@ -115,7 +115,7 @@ class ZiggyTest extends TestCase
                     'http://localhost/nl/berichten/x',
                     'http://localhost/nl/berichten/mijn-bericht',
                     'http://localhost/ping',
-                ], $this->visit($url, $code, imported: $imported)['results'], $url);
+                ], $this->visit($url, $code, imported: $imported), $url);
             }
         }
 
@@ -128,7 +128,7 @@ class ZiggyTest extends TestCase
                 'http://localhost/posts/x',
                 'http://localhost/posts/mijn-bericht',
                 'http://localhost/ping',
-            ], $this->visit($url, $code)['results'], $url);
+            ], $this->visit($url, $code), $url);
         }
     }
 
@@ -139,30 +139,27 @@ class ZiggyTest extends TestCase
 
         $code = ['route().current()', "route().current('posts.*')", "route().current('about')", 'route().params'];
 
-        $this->assertSame(['posts.show', true, false, ['post' => 'x']], $this->visit('/nl/berichten/x', $code)['results']);
-        $this->assertSame(['posts.show', true, false, ['post' => 'x']], $this->visit('/posts/x', $code)['results']);
-        $this->assertSame(['about', false, true, []], $this->visit('/nl/over-ons', $code)['results']);
-        $this->assertSame(['ping', false, false, []], $this->visit('/ping', $code)['results']);
+        $this->assertSame(['posts.show', true, false, ['post' => 'x']], $this->visit('/nl/berichten/x', $code));
+        $this->assertSame(['posts.show', true, false, ['post' => 'x']], $this->visit('/posts/x', $code));
+        $this->assertSame(['about', false, true, []], $this->visit('/nl/over-ons', $code));
+        $this->assertSame(['ping', false, false, []], $this->visit('/ping', $code));
     }
 
     #[DataProvider('cached')]
-    public function test_a_page_that_does_not_exist_in_this_locale_is_a_link_to_nowhere(bool $cached): void
+    public function test_a_page_that_does_not_exist_in_this_locale_is_an_error(bool $cached): void
     {
         $this->registerRoutes($cached);
 
-        $code = ["route('promo')", "route('promo') && route().has('promo')", "route().has('about')", "route().current('promo')", 'Object.keys(Ziggy.routes).includes("promo")'];
+        $code = ["route('promo')", "route().has('promo')", "route().has('about')", "route().current('promo')"];
 
+        // The same as `route('promo')` in PHP.
         foreach ([false, true] as $imported) {
-            $page = $this->visit('/nl/over-ons?a={b}', $code, imported: $imported);
-            $this->assertSame(['http://localhost/nl/over-ons?a=%7Bb%7D#', false, true, false, false], $page['results']);
-            $this->assertSame(['Route [promo] does not exist in this locale.'], $page['errors']);
+            $results = $this->visit('/nl/over-ons', $code, imported: $imported);
+            $this->assertStringStartsWith('Error: Ziggy error', $results[0]);
+            $this->assertSame([false, true, false], array_slice($results, 1));
         }
 
-        $this->assertSame(['http://localhost/nl#'], $this->visit('/nl#top', ["route('promo')"])['results']);
-
-        $page = $this->visit('/about', $code);
-        $this->assertSame(['http://localhost/promo', true, true, false, true], $page['results']);
-        $this->assertSame([], $page['errors']);
+        $this->assertSame(['http://localhost/promo', true, true, false], $this->visit('/about', $code));
     }
 
     public function test_a_typo_is_still_an_error(): void
@@ -171,7 +168,7 @@ class ZiggyTest extends TestCase
 
         foreach (['/nl/over-ons', '/about'] as $url) {
             foreach (['abuot', 'about.nl', 'promo.en'] as $name) {
-                $this->assertStringStartsWith('Error: Ziggy error', $this->visit($url, ["route('{$name}')"])['results'][0]);
+                $this->assertStringStartsWith('Error: Ziggy error', $this->visit($url, ["route('{$name}')"])[0]);
             }
         }
     }
@@ -179,35 +176,25 @@ class ZiggyTest extends TestCase
     public function test_filters_and_groups_use_the_names_from_the_route_file(): void
     {
         $this->registerRoutes();
-        $code = ['Object.keys(Ziggy.routes).sort()', "route('promo')", "route('admin.promo')"];
+        $code = ['Object.keys(Ziggy.routes).sort()'];
 
         config(['ziggy.only' => ['about', 'posts.show', 'promo']]);
-        $page = $this->visit('/nl/over-ons', $code);
-        $this->assertSame(['about', 'posts.show'], $page['results'][0]);
-        $this->assertSame('http://localhost/nl/over-ons#', $page['results'][1]);
-        $this->assertStringStartsWith('Error: Ziggy error', $page['results'][2]);
-        $this->assertStringNotContainsString('admin', $this->html('/nl/over-ons'));
+        $this->assertSame([['about', 'posts.show']], $this->visit('/nl/over-ons', $code));
+        $this->assertSame([['about', 'posts.show', 'promo']], $this->visit('/about', $code));
 
         config(['ziggy' => ['groups' => ['public' => ['about', 'promo'], 'admin' => ['admin.*', 'ping']]]]);
-        $page = $this->visit('/nl/over-ons', $code, "@routes('public')");
-        $this->assertSame([['about'], 'http://localhost/nl/over-ons#'], array_slice($page['results'], 0, 2));
-        $this->assertStringNotContainsString('admin', $this->html('/nl/over-ons', "@routes('public')"));
+        $this->assertSame([['about']], $this->visit('/nl/over-ons', $code, "@routes('public')"));
 
         // The second one on a page adds its routes to the first one.
-        $page = $this->visit('/nl/over-ons', $code, "@routes('public') @routes('admin')");
-        $this->assertSame([['about', 'ping'], 'http://localhost/nl/over-ons#', 'http://localhost/nl/over-ons#'], $page['results']);
+        $this->assertSame([['about', 'ping']], $this->visit('/nl/over-ons', $code, "@routes('public') @routes('admin')"));
     }
 
-    public function test_the_nonce_is_on_every_script(): void
+    public function test_the_nonce_is_on_the_script(): void
     {
         $this->registerRoutes();
 
         $html = $this->html('/nl/over-ons', "@routes(nonce: 'abc')");
-        $this->assertSame(2, substr_count($html, '<script'));
-        $this->assertSame(2, substr_count($html, 'nonce="abc"'));
-
-        // Nothing extra when every page exists.
-        $this->assertSame(1, substr_count($this->html('/about'), '<script'));
+        $this->assertSame([1, 1], [substr_count($html, '<script'), substr_count($html, 'nonce="abc"')]);
     }
 
     public function test_the_directive_can_write_json_only(): void
@@ -222,7 +209,7 @@ class ZiggyTest extends TestCase
         $this->assertSame(1, substr_count($html, '<script'));
         $this->assertSame(
             ['http://localhost/nl/over-ons'],
-            $this->visit('/nl/over-ons', ["route('about')"], '@routes(json: true)', imported: true)['results'],
+            $this->visit('/nl/over-ons', ["route('about')"], '@routes(json: true)', imported: true),
         );
     }
 
@@ -263,10 +250,10 @@ class ZiggyTest extends TestCase
         ]]);
         $this->registerRoutes();
 
-        $code = ["route('about')", 'route().current()', "route('promo')"];
+        $code = ["route('about')", 'route().current()', "route().has('promo')"];
 
-        $this->assertSame(['http://example.be/nl/over-ons', 'about', 'http://example.be/nl/over-ons#'], $this->visit('http://example.be/nl/over-ons', $code)['results']);
-        $this->assertSame(['http://example.com/about', 'about', 'http://example.com/promo'], $this->visit('http://example.com/about', $code)['results']);
+        $this->assertSame(['http://example.be/nl/over-ons', 'about', false], $this->visit('http://example.be/nl/over-ons', $code));
+        $this->assertSame(['http://example.com/about', 'about', true], $this->visit('http://example.com/about', $code));
     }
 
     public function test_the_generated_files_have_every_name_once(): void

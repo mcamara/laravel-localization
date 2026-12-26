@@ -68,21 +68,6 @@ class Ziggy extends BaseZiggy
     }
 
     /**
-     * The names that are left after the filters in config/ziggy.php and the group.
-     *
-     * @internal
-     *
-     * @param  array<string, Route>  $routes
-     * @return list<string>
-     */
-    public static function names(array $routes, array|string|null $group = null): array
-    {
-        return $routes === [] ? [] : self::using(
-            $routes, fn () => array_keys((new BaseZiggy($group))->toArray()['routes'])
-        );
-    }
-
-    /**
      * Ziggy reads all routes of the router. With 15 locales, most of that work would be for nothing.
      *
      * @param  array<string, Route>  $routes
