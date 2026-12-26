@@ -242,6 +242,27 @@ class ZiggyTest extends TestCase
         $this->assertSame('about.nl', Route::getRoutes()->getByName('about.nl')->getName());
     }
 
+    /** With Laravel Octane, reading cached routes with a closure on every page would use more and more memory. */
+    #[DataProvider('cached')]
+    public function test_the_routes_are_read_once_per_locale(bool $cached): void
+    {
+        $this->registerRoutes($cached);
+        $described = function (string $locale) {
+            $this->app->setLocale($locale);
+
+            return Ziggy::inCurrentLocale(fn () => (new BaseZiggy)->filter('*')->toArray() + ['id' => spl_object_id((fn () => BaseZiggy::$cache)->bindTo(null, BaseZiggy::class)())]);
+        };
+
+        [$english, $dutch] = [$described('en'), $described('nl')];
+        $this->assertSame([$english, $dutch], [$described('en'), $described('nl')]);
+        $this->assertNotSame($english['id'], $dutch['id']);
+
+        // A new app, for example in the next test, can have other routes.
+        $this->refreshApplication();
+        Route::localized(fn () => Route::get('other', static fn () => '')->name('other'));
+        $this->assertSame(['other'], $this->names($described('nl')));
+    }
+
     public function test_locales_with_their_own_domain(): void
     {
         config(['localization.locales' => [

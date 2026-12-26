@@ -19,7 +19,7 @@ class ZiggyCommand extends CommandRouteGenerator
     {
         [$routes, $elsewhere] = Ziggy::routes();
 
-        $result = Ziggy::using($routes + $elsewhere, fn () => parent::run($input, $output));
+        $result = Ziggy::using(Ziggy::describe($routes + $elsewhere), fn () => parent::run($input, $output));
 
         if (count(app(Localization::class)->locales()) > 1 && ! $this->option('types-only')) {
             $this->warn('This file only has the links of one locale. Use @routes on a multilingual site, and --types-only for TypeScript.');

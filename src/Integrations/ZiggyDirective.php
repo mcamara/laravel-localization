@@ -13,6 +13,6 @@ class ZiggyDirective extends BladeRouteGenerator
 {
     public function generate(mixed ...$arguments): string
     {
-        return Ziggy::using(Ziggy::routes()[0], fn () => parent::generate(...$arguments));
+        return Ziggy::inCurrentLocale(fn () => parent::generate(...$arguments));
     }
 }
