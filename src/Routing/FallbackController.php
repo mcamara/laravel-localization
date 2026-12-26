@@ -92,6 +92,11 @@ class FallbackController
 
     private function redirectTo(string $url, Request $request, int $status): RedirectResponse
     {
+        // Flash messages are for the next page, not for this redirect.
+        if ($request->hasSession()) {
+            $request->session()->reflash();
+        }
+
         $query = $request->getQueryString();
 
         return new RedirectResponse($query === null ? $url : "{$url}?{$query}", $status);

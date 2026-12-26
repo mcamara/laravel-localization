@@ -217,6 +217,24 @@ class RedirectsTest extends TestCase
         $this->assertRedirects(['/about' => '/fr/about'], ['Accept-Language' => 'fr']);
     }
 
+    public function test_flash_messages_survive_the_redirect(): void
+    {
+        foreach (['/form' => 'en', '/en/form' => null] as $url => $prefix) {
+            $this->refreshApplication();
+            config(['localization.locales' => ['en' => ['prefix' => $prefix], 'nl' => ['prefix' => 'nl']]]);
+
+            Route::middleware('web')->group(function () use ($url) {
+                Route::localized(fn () => Route::get('form', fn () => session('status').'|'.old('name'))->name('form'));
+                Route::get('save', fn () => redirect($url)->with('status', 'Saved')->withInput(['name' => 'Jo']));
+                Route::fallback(FallbackController::class);
+            });
+            $this->routesAreReady();
+
+            $this->followingRedirects()->get('/save')->assertContent('Saved|Jo');
+            $this->get(route('form'))->assertContent('|');
+        }
+    }
+
     public function test_regional_languages(): void
     {
         $this->pages(locales: ['en_GB' => ['prefix' => 'uk'], 'nl_BE' => ['prefix' => 'be'], 'nl' => ['prefix' => 'nl']]);
