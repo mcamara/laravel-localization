@@ -2,6 +2,7 @@
 
 namespace Mcamara\Localization\Integrations;
 
+use Mcamara\Localization\Localization;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Tighten\Ziggy\CommandRouteGenerator;
@@ -18,6 +19,12 @@ class ZiggyCommand extends CommandRouteGenerator
     {
         [$routes, $elsewhere] = Ziggy::routes();
 
-        return Ziggy::using($routes + $elsewhere, fn () => parent::run($input, $output));
+        $result = Ziggy::using($routes + $elsewhere, fn () => parent::run($input, $output));
+
+        if (count(app(Localization::class)->locales()) > 1 && ! $this->option('types-only')) {
+            $this->warn('This file only has the links of one locale. Use @routes on a multilingual site, and --types-only for TypeScript.');
+        }
+
+        return $result;
     }
 }

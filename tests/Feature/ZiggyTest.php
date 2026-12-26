@@ -278,4 +278,21 @@ class ZiggyTest extends TestCase
             File::deleteDirectory($path);
         }
     }
+
+    public function test_generating_the_routes_of_a_multilingual_site_gives_a_warning(): void
+    {
+        $this->registerRoutes();
+        $file = ($folder = 'storage/framework/testing/ziggy-'.uniqid()).'/ziggy.js';
+        $warning = 'This file only has the links of one locale.';
+
+        try {
+            $this->artisan('ziggy:generate', ['path' => $file])->expectsOutputToContain($warning)->assertOk();
+            $this->artisan('ziggy:generate', ['path' => $file, '--types-only' => true])->doesntExpectOutputToContain($warning)->assertOk();
+
+            config(['localization.locales' => ['en' => ['name' => 'English', 'prefix' => null]]]);
+            $this->artisan('ziggy:generate', ['path' => $file])->doesntExpectOutputToContain($warning)->assertOk();
+        } finally {
+            File::deleteDirectory(base_path($folder));
+        }
+    }
 }
