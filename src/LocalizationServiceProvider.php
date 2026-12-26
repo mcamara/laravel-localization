@@ -41,70 +41,26 @@ class LocalizationServiceProvider extends ServiceProvider
 
         $this->registerRoutes();
         $this->registerUrlGenerator();
-
-        // Only used when the app has Ziggy. Without it, nothing asks for these classes.
-        $this->app->bind(BladeRouteGenerator::class, ZiggyDirective::class);
-        $this->app->bind(CommandRouteGenerator::class, ZiggyCommand::class);
-
-        // Only does something after `wayfinder:generate`.
-        $this->app['events']->listen(CommandFinished::class, WayfinderHelper::class);
-
-        Router::macro('localized', function (Closure $routes, ?array $locales = null): void {
-            app(LocalizedRoutes::class)->register($routes, $locales);
-        });
-
-        // The current route has the name from the route file, so `Route::is('about')` is true in every locale.
-        // Here instead of in boot(), so that other packages listening to this event get that name too.
-        $this->app['events']->listen(RouteMatched::class, function (RouteMatched $event) {
-            if ($name = $event->route->getAction('localized')) {
-                $event->route->action['as'] = $name;
-            }
-        });
+        $this->registerRouteMacro();
+        $this->registerCurrentRouteName();
+        $this->registerZiggy();
+        $this->registerWayfinder();
     }
 
     public function boot(): void
     {
-        $this->publishes([
-            __DIR__.'/../config/localization.php' => $this->app->configPath('localization.php'),
-        ], 'localization-config');
-
-        // <x-localization::hreflang />
-        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade) {
-            $blade->componentNamespace('Mcamara\\Localization\\View', 'localization');
-        });
-
-        // Runs before the error handling of the app, so its own 404 page gets the right locale too.
-        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler) {
-            if (method_exists($handler, 'map')) {
-                foreach ([NotFoundHttpException::class, MethodNotAllowedHttpException::class] as $exception) {
-                    $handler->map($exception, fn (Throwable $e) => app(PageNotFound::class)(app('request'), $e));
-                }
-            }
-        });
-
-        if (in_array(CookieStore::class, $this->app['config']->get('localization.remember', []), true)) {
-            EncryptCookies::except(CookieStore::NAME);
-        }
-
-        // A Livewire component keeps the locale of its page. Otherwise, `/nl/berichten/mijn-bericht` is a 404 on update.
-        $this->app->booted(function () {
-            if ($this->app->bound('livewire')) {
-                $this->app['livewire']->addPersistentMiddleware(SetLocale::class);
-            }
-        });
-
-        // Authentication redirects to a localized login page, and models can have a slug per locale.
-        $this->callAfterResolving(Kernel::class, function (Kernel $kernel) {
-            $kernel->addToMiddlewarePriorityBefore(
-                [AuthenticatesRequests::class, Authenticate::class, SubstituteBindings::class], SetLocale::class
-            );
-        });
+        $this->bootPublishing();
+        $this->bootBladeComponents();
+        $this->bootErrorPages();
+        $this->bootCookies();
+        $this->bootMiddlewarePriority();
+        $this->bootLivewire();
     }
 
     /**
      * Makes `route('about')` and `Route::has('about')` work with the page in the current locale.
      */
-    private function registerRoutes(): void
+    protected function registerRoutes(): void
     {
         $router = $this->app['router'];
         $routes = new RouteCollection;
@@ -126,7 +82,7 @@ class LocalizationServiceProvider extends ServiceProvider
     /**
      * The same as in Laravel's RoutingServiceProvider, which also adds the session and key to this one.
      */
-    private function registerUrlGenerator(): void
+    protected function registerUrlGenerator(): void
     {
         $this->app->singleton('url', function ($app) {
             $app->instance('routes', $routes = $app['router']->getRoutes());
@@ -136,6 +92,108 @@ class LocalizationServiceProvider extends ServiceProvider
                 $app->rebinding('request', fn ($app, $request) => $app['url']->setRequest($request)),
                 $app['config']['app.asset_url'],
             );
+        });
+    }
+
+    /**
+     * Route::localized()
+     */
+    protected function registerRouteMacro(): void
+    {
+        Router::macro('localized', function (Closure $routes, ?array $locales = null): void {
+            app(LocalizedRoutes::class)->register($routes, $locales);
+        });
+    }
+
+    /**
+     * The current route has the name from the route file, so `Route::is('about')` is true in every locale.
+     */
+    protected function registerCurrentRouteName(): void
+    {
+        // Not in boot(), so that other packages listening to this event get that name too.
+        $this->app['events']->listen(RouteMatched::class, function (RouteMatched $event) {
+            if ($name = $event->route->getAction('localized')) {
+                $event->route->action['as'] = $name;
+            }
+        });
+    }
+
+    /**
+     * Only used when the app has Ziggy. Without it, nothing asks for these classes.
+     */
+    protected function registerZiggy(): void
+    {
+        $this->app->bind(BladeRouteGenerator::class, ZiggyDirective::class);
+        $this->app->bind(CommandRouteGenerator::class, ZiggyCommand::class);
+    }
+
+    /**
+     * Only does something after `wayfinder:generate`.
+     */
+    protected function registerWayfinder(): void
+    {
+        $this->app['events']->listen(CommandFinished::class, WayfinderHelper::class);
+    }
+
+    protected function bootPublishing(): void
+    {
+        $this->publishes([
+            __DIR__.'/../config/localization.php' => $this->app->configPath('localization.php'),
+        ], 'localization-config');
+    }
+
+    /**
+     * <x-localization::hreflang />
+     */
+    protected function bootBladeComponents(): void
+    {
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade) {
+            $blade->componentNamespace('Mcamara\\Localization\\View', 'localization');
+        });
+    }
+
+    /**
+     * Runs before the error handling of the app, so its own 404 page gets the right locale too.
+     */
+    protected function bootErrorPages(): void
+    {
+        $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler) {
+            if (method_exists($handler, 'map')) {
+                foreach ([NotFoundHttpException::class, MethodNotAllowedHttpException::class] as $exception) {
+                    $handler->map($exception, fn (Throwable $e) => app(PageNotFound::class)(app('request'), $e));
+                }
+            }
+        });
+    }
+
+    protected function bootCookies(): void
+    {
+        if (in_array(CookieStore::class, $this->app['config']->get('localization.remember', []), true)) {
+            EncryptCookies::except(CookieStore::NAME);
+        }
+    }
+
+    /**
+     * Authentication redirects to a localized login page, and models can have a slug per locale.
+     */
+    protected function bootMiddlewarePriority(): void
+    {
+        $this->callAfterResolving(Kernel::class, function (Kernel $kernel) {
+            $kernel->addToMiddlewarePriorityBefore(
+                [AuthenticatesRequests::class, Authenticate::class, SubstituteBindings::class], SetLocale::class
+            );
+        });
+    }
+
+    /**
+     * A Livewire component keeps the locale of its page. Otherwise, `/nl/berichten/mijn-bericht` is a 404 on update.
+     */
+    protected function bootLivewire(): void
+    {
+        $this->app->booted(function () {
+            if ($this->app->bound('livewire')) {
+                $this->app['livewire']->addPersistentMiddleware(SetLocale::class);
+            }
         });
     }
 }
