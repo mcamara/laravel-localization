@@ -7,7 +7,7 @@ on:
   pull_request:
     branches:
       - master
-  # Tells us when a new version of Wayfinder or Ziggy writes other files.
+  # Tells us when a new version of Livewire, Wayfinder or Ziggy works differently.
   schedule:
     - cron: '0 6 * * 1'
 

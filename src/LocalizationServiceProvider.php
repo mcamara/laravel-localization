@@ -86,6 +86,13 @@ class LocalizationServiceProvider extends ServiceProvider
             EncryptCookies::except(CookieStore::NAME);
         }
 
+        // A Livewire component keeps the locale of its page. Otherwise, `/nl/berichten/mijn-bericht` is a 404 on update.
+        $this->app->booted(function () {
+            if ($this->app->bound('livewire')) {
+                $this->app['livewire']->addPersistentMiddleware(SetLocale::class);
+            }
+        });
+
         // Authentication redirects to a localized login page, and models can have a slug per locale.
         $this->callAfterResolving(Kernel::class, function (Kernel $kernel) {
             $kernel->addToMiddlewarePriorityBefore(

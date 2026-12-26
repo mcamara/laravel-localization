@@ -21,6 +21,7 @@
     },
     "require-dev": {
         "laravel/wayfinder": "^0.1.23|^1.0",
+        "livewire/livewire": "^3.6.4|^4.0",
         "orchestra/testbench": "^10.0|^11.0",
         "phpunit/phpunit": "^11.5|^12.5.12",
         "tightenco/ziggy": "^2.0"

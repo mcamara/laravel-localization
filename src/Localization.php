@@ -18,6 +18,8 @@ use Mcamara\Localization\Routing\LocalizedRoutes;
  */
 class Localization
 {
+    private const PAGE = 'localization.page';
+
     private ?string $defaultLocale = null;
 
     private ?string $currentLocale = null;
@@ -66,7 +68,7 @@ class Localization
      */
     public function url(string $locale): ?string
     {
-        $request = app('request');
+        $request = app('request')->attributes->get(self::PAGE) ?? app('request');
         $current = $request->route();
 
         if (! $current instanceof Route || ! $this->isLocalizedPage($current)) {
@@ -158,6 +160,16 @@ class Localization
         }
 
         app()->setLocale($this->currentLocale = $locale);
+    }
+
+    /**
+     * The page that the visitor is on, when the current request is for something on that page.
+     *
+     * @internal
+     */
+    public function usePage(Request $page): void
+    {
+        app('request')->attributes->set(self::PAGE, $page);
     }
 
     private function findRoute(string $name, string $locale): ?Route

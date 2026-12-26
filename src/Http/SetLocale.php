@@ -27,7 +27,13 @@ class SetLocale
             }
 
             $this->localization->useLocale($locale);
-            $this->visitor->remember($request, $locale);
+
+            // Livewire runs this again for the page of the component, each time that component updates.
+            if ($request->hasHeader('X-Livewire')) {
+                $this->localization->usePage($request);
+            } else {
+                $this->visitor->remember($request, $locale);
+            }
         }
 
         return $next($request);
