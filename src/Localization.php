@@ -3,6 +3,7 @@
 namespace Mcamara\Localization;
 
 use Illuminate\Http\Request;
+use Illuminate\Routing\Exceptions\UrlGenerationException;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
@@ -11,6 +12,7 @@ use InvalidArgumentException;
 use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
 use Mcamara\Localization\Exceptions\MissingLocalizedRouteKey;
 use Mcamara\Localization\Routing\LocalizedRoutes;
+use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 /**
  * Always uses app() instead of keeping the application. Laravel Octane gives every request its own copy, and this
@@ -46,21 +48,27 @@ class Localization
     }
 
     /**
-     * The URL of a localized route, or null if the page doesn't exist in that locale.
+     * The URL of a localized route, or null if the page doesn't exist in that locale. An unknown route or locale throws.
      */
     public function route(string $name, mixed $parameters = [], ?string $locale = null, bool $absolute = true): ?string
     {
         $locale ??= app()->getLocale();
 
-        if (! $route = $this->findRoute($name, $locale)) {
-            return null;
+        if (! isset($this->locales()[$locale])) {
+            throw new RouteNotFoundException(sprintf(
+                'Cannot link to route [%s]: the locale [%s] is not active, only [%s].', $name, $locale, implode(', ', array_keys($this->locales()))
+            ));
         }
 
-        try {
-            return app('url')->toRoute($route, $parameters, $absolute);
-        } catch (MissingLocalizedRouteKey) {
-            return null;
+        if ($route = $this->findRoute($name, $locale)) {
+            return $this->link($route, $parameters, $absolute);
         }
+
+        if (! $this->isLocalizedName($name)) {
+            throw new RouteNotFoundException("Route [{$name}] not defined in Route::localized().");
+        }
+
+        return null;
     }
 
     /**
@@ -75,11 +83,7 @@ class Localization
             return null;
         }
 
-        $name = $current->getAction('localized');
-        $parameters = $this->parametersOf($current);
-        $url = $this->route($name, $parameters, $locale);
-
-        if ($url === null) {
+        if (! $url = $this->urlOf($current, $locale)) {
             return null;
         }
 
@@ -90,7 +94,7 @@ class Localization
             // Older versions of Laravel 12 and 13 can't handle a list, such as `?signature[]=1`.
             foreach (is_string($request->query('signature')) ? [true, false] : [] as $absolute) {
                 if (app('url')->hasValidSignature($request, $absolute)) {
-                    return $this->sign($name, $locale, $parameters, $query, $absolute);
+                    return $this->sign($current->getAction('localized'), $locale, $this->parametersOf($current), $query, $absolute);
                 }
             }
 
@@ -125,7 +129,16 @@ class Localization
      */
     public function urlOf(Route $route, string $locale): ?string
     {
-        return $this->route($route->getAction('localized'), $this->parametersOf($route), $locale);
+        if (! $target = $this->findRoute($route->getAction('localized'), $locale)) {
+            return null;
+        }
+
+        try {
+            return $this->link($target, $this->parametersOf($route));
+        } catch (UrlGenerationException) {
+            // The visitor opened `/search/{term}`. Laravel sees braces in a value as a forgotten parameter.
+            return null;
+        }
     }
 
     /**
@@ -182,6 +195,16 @@ class Localization
         app('request')->attributes->set(self::PAGE, $page);
     }
 
+    /**
+     * The active locales in which a route exists.
+     *
+     * @internal
+     */
+    public function localesOf(string $name): array
+    {
+        return array_values(array_filter(array_keys($this->locales()), fn (string $locale) => $this->findRoute($name, $locale)));
+    }
+
     private function findRoute(string $name, string $locale): ?Route
     {
         if (! isset($this->locales()[$locale])) {
@@ -191,6 +214,29 @@ class Localization
         $route = app('router')->getRoutes()->getByName("{$name}.{$locale}");
 
         return $route?->getAction('locale') === $locale ? $route : null;
+    }
+
+    private function link(Route $route, mixed $parameters, bool $absolute = true): ?string
+    {
+        try {
+            return app('url')->toRoute($route, $parameters, $absolute);
+        } catch (MissingLocalizedRouteKey) {
+            return null;
+        }
+    }
+
+    /**
+     * Also in locales that are not active, for example because the tenant doesn't use them.
+     */
+    private function isLocalizedName(string $name): bool
+    {
+        foreach (app('router')->getRoutes() as $route) {
+            if ($route->getAction('localized') === $name) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function isLocalizedPage(Route $route): bool

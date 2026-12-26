@@ -8,6 +8,7 @@ use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Contracts\Routing\UrlGenerator as UrlGeneratorContract;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Http\Request;
@@ -17,6 +18,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\Compilers\BladeCompiler;
+use LogicException;
 use Mcamara\Localization\Detection\CookieStore;
 use Mcamara\Localization\Http\SetLocale;
 use Mcamara\Localization\Integrations\WayfinderHelper;
@@ -26,6 +28,7 @@ use Mcamara\Localization\Routing\LocalizedRoutes;
 use Mcamara\Localization\Routing\RequestedUrl;
 use Mcamara\Localization\Routing\RouteCollection;
 use Mcamara\Localization\Routing\UrlGenerator;
+use Symfony\Component\Routing\Exception\RouteNotFoundException;
 use Tighten\Ziggy\BladeRouteGenerator;
 use Tighten\Ziggy\CommandRouteGenerator;
 use Throwable;
@@ -55,6 +58,7 @@ class LocalizationServiceProvider extends ServiceProvider
         $this->bootCookies();
         $this->bootMiddlewarePriority();
         $this->bootLivewire();
+        $this->bootUrlGenerator();
     }
 
     /**
@@ -80,15 +84,14 @@ class LocalizationServiceProvider extends ServiceProvider
     }
 
     /**
-     * The same as in Laravel's RoutingServiceProvider, which also adds the session and key to this one.
+     * The same as in Laravel's RoutingServiceProvider, which also adds the session and key to this one. It doesn't
+     * announce the routes again. That is an endless loop when another package used the URL generator earlier.
      */
     protected function registerUrlGenerator(): void
     {
         $this->app->singleton('url', function ($app) {
-            $app->instance('routes', $routes = $app['router']->getRoutes());
-
             return new UrlGenerator(
-                $routes,
+                $app['router']->getRoutes(),
                 $app->rebinding('request', fn ($app, $request) => $app['url']->setRequest($request)),
                 $app['config']['app.asset_url'],
             );
@@ -206,6 +209,29 @@ class LocalizationServiceProvider extends ServiceProvider
             if ($this->app->bound('livewire')) {
                 $this->app['livewire']->addPersistentMiddleware(SetLocale::class);
             }
+        });
+    }
+
+    /**
+     * Another URL generator would silently give links to the wrong locale, so that is an error.
+     */
+    protected function bootUrlGenerator(): void
+    {
+        $this->callAfterResolving('url', function (UrlGeneratorContract $url) {
+            if (! $url instanceof UrlGenerator) {
+                throw new LogicException(sprintf(
+                    'The URL generator is replaced with [%s]. Remove it, or let it extend [%s].', $url::class, UrlGenerator::class
+                ));
+            }
+
+            // Laravel's "Route [login] not defined" is confusing when the route does exist, but not in for example `nl_BE`.
+            $url->resolveMissingNamedRoutesUsing(function (string $name) {
+                if ($locales = app(Localization::class)->localesOf($name)) {
+                    throw new RouteNotFoundException(sprintf(
+                        'Route [%s] not defined in the current locale [%s], only in [%s].', $name, app()->getLocale(), implode(', ', $locales)
+                    ));
+                }
+            });
         });
     }
 }

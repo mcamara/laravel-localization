@@ -6,11 +6,9 @@ use Illuminate\Foundation\Auth\User;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\UrlGenerationException;
 use Illuminate\Routing\RouteCollection;
-use Illuminate\Routing\UrlGenerator as LaravelUrlGenerator;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Mcamara\Localization\LocalizationServiceProvider;
-use Mcamara\Localization\Routing\UrlGenerator;
 use Mcamara\Localization\Tests\Fixtures\PageController;
 use Mcamara\Localization\Tests\Fixtures\Post;
 use Mcamara\Localization\Tests\TestCase;
@@ -196,16 +194,5 @@ class LinksTest extends TestCase
             $this->assertTrue(URL::hasValidSignature(Request::create($url)));
             $this->assertFalse(URL::hasValidSignature(Request::create(str_replace('mijn', 'jouw', $url))));
         }
-    }
-
-    public function test_an_app_with_its_own_url_generator(): void
-    {
-        $this->app->singleton('url', fn ($app) => new class($app['router']->getRoutes(), $app['request']) extends LaravelUrlGenerator {});
-        Route::localized(fn () => Route::get('about', [PageController::class, 'index'])->name('about'));
-        $this->routesAreReady();
-
-        $this->assertNotInstanceOf(UrlGenerator::class, app('url'));
-        $this->app->setLocale('nl');
-        $this->assertSame('http://localhost/nl/over-ons', app('url')->route('about'));
     }
 }
