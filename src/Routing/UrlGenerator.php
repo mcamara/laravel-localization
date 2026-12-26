@@ -7,6 +7,7 @@ use Illuminate\Routing\UrlGenerator as LaravelUrlGenerator;
 use Illuminate\Support\Arr;
 use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
 use Mcamara\Localization\Exceptions\MissingLocalizedRouteKey;
+use Mcamara\Localization\Localization;
 
 /**
  * Laravel's URL generator with three small overrides. Keep it at these three.
@@ -56,8 +57,14 @@ class UrlGenerator extends LaravelUrlGenerator
         foreach ($parameters as $key => $value) {
             $name = is_int($key) ? array_shift($names) : $key;
 
+            if (! $value instanceof LocalizedUrlRoutable) {
+                continue;
+            }
+
             // `{post:id}` asks for a specific column, so it keeps using that one.
-            if (! $value instanceof LocalizedUrlRoutable || ($name !== null && $route->bindingFieldFor($name))) {
+            $column = $name === null ? null : $route->bindingFieldFor($name);
+
+            if ($column && ! $this->isLocalizedColumn($value, $column)) {
                 continue;
             }
 
@@ -66,5 +73,24 @@ class UrlGenerator extends LaravelUrlGenerator
         }
 
         return $parameters;
+    }
+
+    /**
+     * Whether `{post:slug}` is the same as `{post}`, because `$post->slug` is the slug in the current locale.
+     */
+    private function isLocalizedColumn(LocalizedUrlRoutable $model, string $column): bool
+    {
+        // Without a slug in the current locale, it's empty or the slug of a fallback locale.
+        if (! $value = $model->{$column}) {
+            return ! $model->getLocalizedRouteKey(app()->getLocale());
+        }
+
+        foreach (array_keys(app(Localization::class)->locales()) as $locale) {
+            if ($model->getLocalizedRouteKey($locale) === $value) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

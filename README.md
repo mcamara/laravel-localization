@@ -293,7 +293,7 @@ route('posts.show.nl', $post); // /nl/berichten/mijn-bericht
 ```
 
 - **Return `null` if there is no slug in a language.** The language switcher then leaves that language out, and a link to it throws an error. A fallback to another language would link to a page that may not exist.
-- **Write `{post}` in the route, not `{post:slug}`.** With a column in the route, links to other languages get the slug of the current one.
+- **Write `{post}` in the route for this example.** `{post:slug}` also works, but only if `$post->slug` is the slug in the current language, as with Spatie's packages.
 - **`spatie/laravel-sluggable` 4** already has this method in its `HasTranslatableSlug` trait, so there you only add the interface.
 
 ## Redirects and 404 pages

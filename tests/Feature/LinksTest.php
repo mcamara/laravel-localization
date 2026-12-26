@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\URL;
 use Mcamara\Localization\Exceptions\MissingLocalizedRouteKey;
 use Mcamara\Localization\Facades\Localization;
 use Mcamara\Localization\LocalizationServiceProvider;
+use Mcamara\Localization\Tests\Fixtures\Article;
 use Mcamara\Localization\Tests\Fixtures\PageController;
 use Mcamara\Localization\Tests\Fixtures\Post;
 use Mcamara\Localization\Tests\TestCase;
@@ -227,6 +228,41 @@ class LinksTest extends TestCase
 
         $this->expectException(UrlGenerationException::class);
         route('posts.show.fr', $post);
+    }
+
+    #[DataProvider('cached')]
+    public function test_a_route_with_the_column_of_the_slug(bool $cached): void
+    {
+        Route::localized(function () {
+            Route::get('articles/{article:slug}', [PageController::class, 'index'])->name('articles.show');
+            Route::get('articles-by-id/{article:id}', [PageController::class, 'index'])->name('articles.by-id');
+            Route::get('articles-by-code/{article:code}', [PageController::class, 'index'])->name('articles.by-code');
+        });
+        $this->routesAreReady($cached);
+        $article = new Article(['id' => 5, 'slugs' => ['en' => 'my-article', 'nl' => 'mijn-artikel']]);
+        $dutch = new Article(['id' => 6, 'slugs' => ['nl' => 'alleen-nederlands']]);
+
+        // Neither has a slug in French, and that doesn't change the links to the other languages.
+        foreach (['en', 'nl', 'fr'] as $locale) {
+            $this->app->setLocale($locale);
+            $this->assertSame('http://localhost/nl/articles/alleen-nederlands', route('articles.show.nl', $dutch));
+
+            foreach ([$article, [$article], ['article' => $article]] as $parameters) {
+                $this->assertSame('http://localhost/articles/my-article', route('articles.show.en', $parameters));
+                $this->assertSame('http://localhost/nl/articles/mijn-artikel', route('articles.show.nl', $parameters));
+                $this->assertSame('http://localhost/nl/articles-by-id/5', route('articles.by-id.nl', $parameters));
+            }
+        }
+
+        $this->app->setLocale('en');
+
+        foreach (['articles.show.fr' => MissingLocalizedRouteKey::class, 'articles.by-code.nl' => UrlGenerationException::class] as $name => $exception) {
+            try {
+                $this->fail(route($name, $article));
+            } catch (UrlGenerationException $e) {
+                $this->assertSame($exception, $e::class);
+            }
+        }
     }
 
     #[DataProvider('cached')]
