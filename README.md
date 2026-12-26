@@ -78,6 +78,7 @@ Then:
 ```
 
 - **`prefix`** is the first part of the URL. Use `null` to hide it, usually for the default locale. It doesn't have to match the locale: `'en_GB' => ['prefix' => 'uk']` works.
+- **With this config, `/` is English for everyone.** The language of the browser is only used if every locale has a prefix. A first visit to `/` then goes to `/nl` for a Dutch visitor.
 - **The order** is the order of your language switcher.
 - **The default locale** is Laravel's own `app.locale`, so there is no separate setting. If that one isn't in the list, the first locale is the default.
 - **Other keys** are up to you. The package only uses `prefix` and `domain`. You get all of them back from `Localization::locales()`.
@@ -186,7 +187,9 @@ php artisan route:list --path=nl/
 
 The facade is `Mcamara\Localization\Facades\Localization`. In Blade, `Localization` works without an import.
 
-Without a locale, `Localization::route()` uses the current one:
+`Localization::route()` only returns `null` for a page that exists in another locale. A route name that doesn't exist, or a locale that isn't active, throws an error.
+
+Without a locale, it uses the current one:
 
 ```blade
 @if ($url = Localization::route('promo'))
@@ -194,7 +197,7 @@ Without a locale, `Localization::route()` uses the current one:
 @endif
 ```
 
-**Signed URLs** work the same way: `URL::signedRoute('download', $file)` or `URL::signedRoute('download.nl', $file)`. On a signed page, `Localization::url('nl')` is signed too, with the same expiry time.
+**Signed URLs** work the same way: `URL::signedRoute('download', $file)` or `URL::signedRoute('download.nl', $file)`. On a signed page, `Localization::url('nl')` is signed too, with the same expiry time. The exception is a visit with a parameter that your `signed` middleware ignores, such as `utm_source`: those links have no signature, so they give a 403.
 
 **Post forms to a localized URL,** such as `route('posts.store')`. Redirects and validation messages are then in the right language.
 
@@ -269,10 +272,12 @@ Laravel uses it for every GET URL without a page:
 
 Without that line, all of these are a 404 page. If every locale has a prefix, that includes `/`.
 
-- **Other error pages** are in the language of the URL too, such as maintenance mode or an expired form. They don't need the fallback route. Only a page made with `php artisan down --render` has one language, because it's a fixed file.
+- **Other error pages** are in the language of the URL too, such as maintenance mode or an expired form. They don't need the fallback route. With your own `App\Exceptions\Handler` class, see the [upgrade guide](UPGRADING.md#what-works-differently). Only a page made with `php artisan down --render` has one language, because it's a fixed file.
 - **If the default locale has no prefix, `/` and `/about` never redirect.** A link then opens in the same language for everyone.
 - **Models are never looked up for a redirect.** `/invoices/12` goes to `/nl/invoices/12` whether that invoice exists or not, so a guest can't find out which private pages exist.
 - **A translated slug stays in its own language,** because only the model knows the other ones. `/posts/my-post` goes to `/en/posts/my-post`, also for a Dutch visitor.
+- **The fallback route also runs its middleware,** in the default language. If your `web` group has a middleware that shows or redirects to another page, leave it out: `Route::fallback(...)->withoutMiddleware(ShowWaitingPage::class)`.
+- **If you use the name of the current route on your 404 page,** give the fallback route a name. Otherwise, Laravel makes one up when the routes are cached.
 - **Laravel keeps one fallback route.** If your app already has one, end it with `return app(FallbackController::class)($request);`.
 
 ## The language of the visitor
@@ -313,7 +318,7 @@ class CountryPreference implements DetectsLocale
 - **`UserPreference`** needs Laravel's `HasLocalePreference` interface on your user model. The package never changes the user.
 - **The last language they used wins from the account.** Put `UserPreference` first if you want it the other way around.
 - **To change the language yourself,** redirect to a page in that language: `redirect(Localization::route('profile', locale: 'nl'))`. That page is then remembered.
-- **The cookie** is called `locale` and is not encrypted. To store the language somewhere else, implement `RemembersLocale`.
+- **The cookie** is called `locale` and is not encrypted. If your pages are not in the `web` group, add Laravel's `AddQueuedCookiesToResponse` to your own group. Without it, the cookie is never sent. To store the language somewhere else, implement `RemembersLocale`.
 
 ## Livewire
 
@@ -496,7 +501,7 @@ A package can ship its own translated paths:
 Localization::loadRoutesFrom(__DIR__.'/../lang');
 ```
 
-The app's own `lang/{locale}/routes.php` always wins.
+The app's own `lang/{locale}/routes.php` always wins. The paths belong to route names, so a route of the app with the same name gets the path of the package too. Use a prefix in the names of your package, such as `shop.addresses.index`.
 
 ## Caching, testing and Octane
 
@@ -516,10 +521,10 @@ A typing mistake in the name of a route in `lang/{locale}/routes.php` gives no e
 ```php
 public function test_every_translated_path_belongs_to_a_route(): void
 {
-    foreach (glob(lang_path('*/routes.php')) as $file) {
-        $locale = basename(dirname($file));
+    foreach (array_keys(Localization::locales()) as $locale) {
+        $file = lang_path("{$locale}/routes.php");
 
-        foreach (array_keys(Arr::dot(require $file)) as $name) {
+        foreach (is_file($file) ? array_keys(Arr::dot(require $file)) : [] as $name) {
             $this->assertTrue(Route::has("{$name}.{$locale}"), "There is no route for [{$name}] in {$file}.");
         }
     }
