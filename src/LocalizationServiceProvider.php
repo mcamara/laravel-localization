@@ -47,6 +47,7 @@ class LocalizationServiceProvider extends ServiceProvider
         $this->registerRouteMacro();
         $this->registerCurrentRouteName();
         $this->registerErrorPages();
+        $this->registerMiddlewarePriority();
         $this->registerZiggy();
         $this->registerWayfinder();
     }
@@ -56,7 +57,6 @@ class LocalizationServiceProvider extends ServiceProvider
         $this->bootPublishing();
         $this->bootBladeComponents();
         $this->bootCookies();
-        $this->bootMiddlewarePriority();
         $this->bootLivewire();
         $this->bootUrlGenerator();
     }
@@ -144,6 +144,19 @@ class LocalizationServiceProvider extends ServiceProvider
     }
 
     /**
+     * Authentication redirects to a localized login page, and models can have a slug per locale.
+     */
+    protected function registerMiddlewarePriority(): void
+    {
+        // Not in boot(). This resets the middleware groups, so middleware that another package added in boot() would be gone.
+        $this->callAfterResolving(Kernel::class, function (Kernel $kernel) {
+            $kernel->addToMiddlewarePriorityBefore(
+                [AuthenticatesRequests::class, Authenticate::class, SubstituteBindings::class], SetLocale::class
+            );
+        });
+    }
+
+    /**
      * Only used when the app has Ziggy. Without it, nothing asks for these classes.
      */
     protected function registerZiggy(): void
@@ -182,18 +195,6 @@ class LocalizationServiceProvider extends ServiceProvider
         if (in_array(CookieStore::class, $this->app['config']->get('localization.remember', []), true)) {
             EncryptCookies::except(CookieStore::NAME);
         }
-    }
-
-    /**
-     * Authentication redirects to a localized login page, and models can have a slug per locale.
-     */
-    protected function bootMiddlewarePriority(): void
-    {
-        $this->callAfterResolving(Kernel::class, function (Kernel $kernel) {
-            $kernel->addToMiddlewarePriorityBefore(
-                [AuthenticatesRequests::class, Authenticate::class, SubstituteBindings::class], SetLocale::class
-            );
-        });
     }
 
     /**

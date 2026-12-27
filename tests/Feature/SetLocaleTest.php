@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 use Mcamara\Localization\Facades\Localization;
 use Mcamara\Localization\Http\SetLocale;
 use Mcamara\Localization\Localization as LocalizationService;
+use Mcamara\Localization\LocalizationServiceProvider;
 use Mcamara\Localization\Tests\Fixtures\PageController;
 use Mcamara\Localization\Tests\Fixtures\SetTenant;
 use Mcamara\Localization\Tests\TestCase;
@@ -91,6 +92,17 @@ class SetLocaleTest extends TestCase
         $app->instance(Container::class, $app);
         $app['router']->setContainer($app);
         $app->make(Kernel::class)->setApplication($app);
+    }
+
+    /** In a real app, the kernel already exists when the service providers boot. */
+    public function test_middleware_that_another_package_added_stays(): void
+    {
+        $this->app->make(Kernel::class);
+        $this->app['router']->pushMiddlewareToGroup('web', SetTenant::class);
+
+        $this->app->getProvider(LocalizationServiceProvider::class)->boot();
+
+        $this->assertContains(SetTenant::class, $this->app['router']->getMiddlewareGroups()['web']);
     }
 
     public static function tenantMiddleware(): array
