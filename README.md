@@ -48,7 +48,7 @@ Route::localized(function () {
 - [Livewire](#livewire)
 - [JavaScript](#javascript): [Ziggy](#ziggy), [Wayfinder](#wayfinder) and [Inertia](#inertia)
 - [Fortify](#fortify)
-- [Tenants](#tenants)
+- [Multi-tenancy](#multi-tenancy)
 - [Packages with their own routes](#packages-with-their-own-routes)
 - [Caching, testing and Octane](#caching-testing-and-octane)
 - [Changing what the package sets up](#changing-what-the-package-sets-up)
@@ -550,37 +550,106 @@ Route::localized(function () {
 
 `LocaleUpdated` is `Illuminate\Foundation\Events\LocaleUpdated`. Post your forms to `route('login.store')`, and translate `login` and `login.store` separately.
 
-## Tenants
+## Multi-tenancy
 
-List every locale in the config, and narrow it down in your tenant middleware:
+Does one app run several websites, each with its own languages? List every language in `config/localization.php`, and tell the package in your tenant middleware which ones the current tenant has:
 
 ```php
-config(['localization.locales' => Arr::only(config('localization.locales'), $tenant->locales)]);
+// app/Http/Middleware/SetTenant.php
 
-app()->setLocale($tenant->default_locale);
+namespace App\Http\Middleware;
+
+use App\Models\Tenant;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+
+class SetTenant
+{
+    public function handle(Request $request, Closure $next): mixed
+    {
+        $tenant = Tenant::where('domain', $request->getHost())->firstOrFail();
+
+        config(['localization.locales' => Arr::only(config('localization.locales'), $tenant->locales)]);
+
+        app()->setLocale($tenant->default_locale);
+
+        return $next($request);
+    }
+}
 ```
 
-Pages in the other languages are then a 404, and they disappear from the language switcher. This also works with cached routes.
+This is the website of a tenant with Dutch and French, and Dutch as default:
 
-**Don't forget `setLocale()` if a tenant doesn't have your `app.locale`.** Otherwise, `route('about')` links to a language without pages when you use it outside `Route::localized()`.
+| URL | Result |
+|---|---|
+| `/nl/over-ons` | The Dutch page |
+| `/en/about` | 404, and English is not in the language switcher |
+| `/` with a French browser | 302 to `/fr` |
+| `/` with an English browser | 302 to `/nl` |
 
-**`route('about.fr')` also works if this tenant has no French,** so you can link to the website of another tenant. For links within the same website, only use the languages in `Localization::locales()`.
+This also works with cached routes.
 
-**Your middleware must run before the one of this package.** If it doesn't, you get no error, and the other languages stay reachable. Putting it first in a route group is not enough, because Laravel sorts middleware. Either of these works:
+### Add the middleware
+
+It must run before the middleware of this package. If it doesn't, you get no error, and the other languages stay reachable. There are two ways to do that.
+
+**For all your pages:**
 
 ```php
 // bootstrap/app.php
 
-$middleware->web(prepend: [SetTenant::class]);
+use App\Http\Middleware\SetTenant;
 
-$middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: SetTenant::class);
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->web(prepend: [SetTenant::class]);
+})
 ```
 
-The second one is for middleware that you add to the routes yourself. Livewire then also needs `Livewire::addPersistentMiddleware(SetTenant::class)`. `AuthenticatesRequests` is `Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests`.
+**For some of your pages.** Laravel sorts middleware, so putting it first in a group is not enough:
 
-The prefix and the paths of a language are the same for every tenant.
+```php
+// bootstrap/app.php
 
-**Only [hide a language](#hiding-the-default-language) that every tenant has.** If English has no prefix, `/` is the English homepage, so it's a 404 for a tenant without English. With a prefix for every language, `/` goes to a language that the tenant has.
+use App\Http\Middleware\SetTenant;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: SetTenant::class);
+})
+```
+
+```php
+// routes/web.php
+
+Route::middleware(SetTenant::class)->group(function () {
+    Route::localized(function () {
+        // ...
+    });
+
+    Route::fallback(FallbackController::class);
+});
+```
+
+**Put the fallback route in the group too.** Otherwise, it redirects to languages that the tenant doesn't have.
+
+With Livewire, you also need this:
+
+```php
+// app/Providers/AppServiceProvider.php
+
+public function boot(): void
+{
+    Livewire::addPersistentMiddleware(SetTenant::class);
+}
+```
+
+### Good to know
+
+- **Don't forget `setLocale()`.** If a tenant doesn't have your `app.locale`, `route('about')` links to a language without pages when you use it outside `Route::localized()`.
+- **Only [hide a language](#hiding-the-default-language) that every tenant has.** If English has no prefix, `/` is the English homepage, so it's a 404 for a tenant without English. With a prefix for every language, `/` goes to a language that the tenant has.
+- **The prefix and the paths of a language** are the same for every tenant.
+- **`route('about.fr')` also works if this tenant has no French,** so you can link to the website of another tenant. For links within the same website, only use the languages in `Localization::locales()`.
 
 ## Packages with their own routes
 

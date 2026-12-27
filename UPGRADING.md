@@ -157,7 +157,7 @@ return [
 | `getSupportedLocales()`, `getLocalesOrder()` | `Localization::locales()` |
 | `getSupportedLanguagesKeys()` | `array_keys(Localization::locales())` |
 | `checkLocaleInSupportedLocales($locale)` | `array_key_exists($locale, Localization::locales())` |
-| `setSupportedLocales()` | Change the config, see [Tenants](README.md#tenants) |
+| `setSupportedLocales()` | Change the config, see [Multi-tenancy](README.md#multi-tenancy) |
 | `getCurrentLocale()` | `app()->getLocale()` |
 | `getCurrentLocaleName()`, `...Native()`, `...Regional()`, `...Script()` | `Localization::locales()[app()->getLocale()]['name']` and so on |
 | `getCurrentLocaleDirection()` | Add a key such as `dir` to each locale in your config |
@@ -172,7 +172,7 @@ return [
 - **A route that doesn't exist throws an error too.** `getURLFromRouteNameTranslated()` linked to the homepage. Look for models and pages with a link to a route that you removed. A package that links to a route the app can leave out checks it first: `Route::has("products.show.{$locale}")`.
 - **For links to the current page, use `Localization::alternates()`.** Code that makes them from the name of the current route breaks on pages with a parameter.
 - **If your app has its own `url` or `UrlGenerator`,** you probably don't need it anymore. Otherwise, let it extend `Mcamara\Localization\Routing\UrlGenerator`. Any other one throws an error, because translated slugs and `action()` would give the wrong link.
-- **If you extended the `LaravelLocalization` class** to change the languages, see [Tenants](README.md#tenants). If you added your own methods, move them to a class of your own. `Localization::locales()` gives you everything from the config.
+- **If you extended the `LaravelLocalization` class** to change the languages, see [Multi-tenancy](README.md#multi-tenancy). If you added your own methods, move them to a class of your own. `Localization::locales()` gives you everything from the config.
 - **An extra parameter ends up in the query string,** as always in Laravel. Version 2 ignored it.
 
 ### 6. Update your models
