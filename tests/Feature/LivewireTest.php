@@ -3,6 +3,7 @@
 namespace Mcamara\Localization\Tests\Feature;
 
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
@@ -140,6 +141,26 @@ class LivewireTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->update($snapshot)->assertRedirect('http://localhost/nl/inloggen');
+    }
+
+    /** So that middleware with `$request->routeIs('posts.show')` does the same as on the page itself. */
+    #[DataProvider('cached')]
+    public function test_an_update_has_the_name_from_the_route_file(bool $cached): void
+    {
+        $this->registerRoutes($cached);
+        $snapshot = $this->open('/nl/berichten/mijn-bericht');
+
+        // Opening the page changed the name of its route. A new request starts with the original one.
+        $this->refreshApplication();
+        $this->registerRoutes($cached);
+        Route::bind('post', function (string $slug, RoutingRoute $route) use (&$name) {
+            $name = $route->getName();
+
+            return new Post;
+        });
+
+        $this->update($snapshot)->assertOk();
+        $this->assertSame('posts.show', $name);
     }
 
     /** With `wire:poll`, a tab in the background would otherwise keep changing the locale of the visitor. */

@@ -31,6 +31,9 @@ class SetLocale
             // Livewire runs this again for the page of the component, each time that component updates.
             if ($request->hasHeader('X-Livewire')) {
                 $this->localization->usePage($request);
+
+                // Livewire finds this route itself, so it doesn't have the name from the route file yet.
+                $request->route()->action['as'] = $request->route()->getAction('localized');
             } else {
                 $this->visitor->remember($request, $locale);
             }
