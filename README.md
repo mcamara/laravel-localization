@@ -190,6 +190,18 @@ return [
 - **A route without a translation** uses the path from your route file.
 - **Every route has its own line.** `login` and `login.store` have the same path in the route file, so translate both.
 
+Routes in a group, or from `Route::resource()`, need a line for every route too:
+
+```php
+// Route::prefix('shop')->group(...)
+'shop.index' => 'winkel',
+'shop.cart' => 'winkel/winkelmandje',
+
+// Route::resource('photos', PhotoController::class)
+'photos.index' => 'fotos',
+'photos.show' => 'fotos/{photo}',
+```
+
 Laravel's own command shows the result:
 
 ```bash
