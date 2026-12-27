@@ -312,7 +312,9 @@ class RedirectsTest extends TestCase
         foreach ([
             '/en' => '', '/en/about' => '/about', '/en/about?a=1' => '/about?a=1', '/en/number/5' => '/number/5', '/en/page-cms' => '/page-cms',
         ] as $url => $expected) {
-            $this->get($url)->assertStatus(301)->assertHeader('Location', "http://localhost{$expected}");
+            $this->get($url)->assertStatus(301)
+                ->assertHeader('Location', "http://localhost{$expected}")
+                ->assertHeader('Cache-Control', 'no-cache, private');
         }
 
         foreach (['/en/nope', '/en/plain', '/en//evil.com', '/english', '/enabout'] as $url) {

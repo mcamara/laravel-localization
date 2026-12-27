@@ -100,7 +100,9 @@ class FallbackController
 
         $query = $request->getQueryString();
 
-        return new RedirectResponse($query === null ? $url : "{$url}?{$query}", $status);
+        // Without this header, browsers keep a 301 forever. If the app then gives the hidden locale a prefix again,
+        // the old redirect and the new one send the visitor back and forth.
+        return new RedirectResponse($query === null ? $url : "{$url}?{$query}", $status, ['Cache-Control' => 'no-cache, private']);
     }
 
     /**
