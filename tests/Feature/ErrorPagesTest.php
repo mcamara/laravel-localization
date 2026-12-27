@@ -56,6 +56,17 @@ class ErrorPagesTest extends TestCase
         $this->assertSame('405 nl en /nl/over-ons', $this->post('/nl/over-ons')->getContent());
     }
 
+    public function test_the_message_for_an_api_is_the_same_as_without_the_fallback_route(): void
+    {
+        $this->routesAreReady();
+        $message = $this->getJson('/nl/api/nope')->assertNotFound()->json('message');
+
+        Route::fallback(FallbackController::class);
+
+        $this->assertSame('The route nl/api/nope could not be found.', $message);
+        $this->getJson('/nl/api/nope')->assertNotFound()->assertJson(['message' => $message]);
+    }
+
     public function test_domains(): void
     {
         config(['localization.locales' => [

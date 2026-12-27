@@ -34,7 +34,8 @@ class FallbackController
             $this->localization->useLocale($locale);
         }
 
-        throw new NotFoundHttpException;
+        // The same message as Laravel without a fallback route.
+        throw new NotFoundHttpException("The route {$request->path()} could not be found.");
     }
 
     private function redirect(Request $request): ?RedirectResponse
