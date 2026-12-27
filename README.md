@@ -546,6 +546,8 @@ Route::localized(function () {
 });
 ```
 
+**Jetstream** works the same way: call `Jetstream::ignoreRoutes()` as well, and add `require base_path('vendor/laravel/jetstream/routes/livewire.php');` to the group (or `inertia.php`).
+
 `LocaleUpdated` is `Illuminate\Foundation\Events\LocaleUpdated`. Post your forms to `route('login.store')`, and translate `login` and `login.store` separately.
 
 ## Tenants
