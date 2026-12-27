@@ -3,692 +3,715 @@
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/mcamara/laravel-localization.svg?style=flat-square)](https://packagist.org/packages/mcamara/laravel-localization)
 [![Total Downloads](https://img.shields.io/packagist/dt/mcamara/laravel-localization.svg?style=flat-square)](https://packagist.org/packages/mcamara/laravel-localization)
 ![GitHub Actions](https://github.com/mcamara/laravel-localization/actions/workflows/run-tests.yml/badge.svg)
-[![Open Source Helpers](https://www.codetriage.com/mcamara/laravel-localization/badges/users.svg)](https://www.codetriage.com/mcamara/laravel-localization)
-[![Reviewed by Hound](https://img.shields.io/badge/Reviewed_by-Hound-8E64B0.svg)](https://houndci.com)
 
-> **Architecture note & recommended successor**
->
-> This package generates routes dynamically per request, which has a
-> number of side effects - most notably, `php artisan route:cache`
-> isn't supported out of the box. For new projects or apps planning to
-> migrate,
-> [**niels-numbers/laravel-localizer**](https://github.com/niels-numbers/laravel-localizer)
-> is the recommended modern successor - same feature set, but with
-> statically registered routes that support `route:cache` natively. See
-> the [migration guide](https://localizer.adam-nielsen.de/migrating-from-laravel-localization)
-> for the swap.
->
-> This package remains actively maintained by
-> [@jordyvanderhaegen](https://github.com/jordyvanderhaegen) for users
-> who need to stay on the current architecture. Compatibility updates
-> (Laravel/PHP versions, security, small bug fixes) continue here.
-
-Easy i18n localization for Laravel, an useful tool to combine with Laravel localization classes.
+Easy localization for Laravel. Write your routes once, and every page gets its own URL in each of your languages.
 
 The package offers the following:
 
- - Detect language from browser
- - Smart redirects (Save locale in session/cookie)
- - Smart routing (Define your routes only once, no matter how many languages you use)
- - Translatable Routes
- - Supports caching & testing
- - Option to hide default locale in url
- - Many snippets and helpers (like language selector)
+- **Smart routing:** define your routes only once, no matter how many languages you use
+- **Translated URLs:** `/en/about` in English, `/nl/over-ons` in Dutch, with [translated slugs](#translated-slugs) for your models too
+- **Language detection:** from the session, a cookie, the user's account or the browser
+- **Smart redirects:** `/about` sends visitors to the page in their own language
+- **Language switcher and hreflang:** links to the current page in every language
+- **Your choice of URLs:** a prefix or a [domain](#domains) per language, with the option to [hide the default language](#hiding-the-default-language)
+- **JavaScript support:** works with [Ziggy](#ziggy), [Wayfinder](#wayfinder) and [Inertia](#inertia)
+- **Just Laravel routes:** `route()`, `route:cache`, signed URLs, model binding and tests work as you're used to
 
-## Table of Contents
+> This is the documentation of version 3. Coming from version 2? Read the [upgrade guide](UPGRADING.md).
 
-- <a href="#installation">Installation</a>
-- <a href="#usage">Usage</a>
-- <a href="#redirect-middleware">Redirect Middleware</a>
-- <a href="#helpers">Helpers</a>
-- <a href="#translated-routes">Translated Routes</a>
-- <a href="#caching-routes">Caching routes</a>
-- <a href="#testing">Testing</a>
-- <a href="#common-issues">Common Issues</a>
-    - <a href="#post-is-not-working">POST is not working</a>
-    - <a href="#methodnotallowedhttpexception">MethodNotAllowedHttpException</a>
-    - <a href="#validation-message-is-only-in-default-locale">Validation message is always in default locale</a>
-- <a href="#collaborators">Collaborators</a>
-- <a href="#changelog">Changelog</a>
-- <a href="#license">License</a>
+## How it looks
 
-## Laravel compatibility
+```php
+Route::localized(function () {
+    Route::get('about', AboutController::class)->name('about');
+});
+```
 
- Laravel      | laravel-localization
-:-------------|:----------
- 4.0.x        | 0.13.x
- 4.1.x        | 0.13.x
- 4.2.x        | 0.15.x
- 5.0.x/5.1.x  | 1.0.x
- 5.2.x-5.4.x (PHP 7 not required)  | 1.2.x
- 5.2.0-6.x (PHP version >= 7 required) | 1.4.x
- 6.x-10.x (PHP version >= 7 required) | 1.8.x
- 10.x-13.x (PHP version >= 8.2 required) | 2.0.x
+| Name | URL |
+|---|---|
+| `about.en` | `/en/about` |
+| `about.nl` | `/nl/over-ons` |
+
+`route('about')` gives you the URL in the current language.
+
+## Table of contents
+
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Routes](#routes)
+- [Translated paths](#translated-paths)
+- [Links](#links)
+- [Language switcher and hreflang](#language-switcher-and-hreflang)
+- [Translated slugs](#translated-slugs)
+- [Redirects and 404 pages](#redirects-and-404-pages)
+- [The language of the visitor](#the-language-of-the-visitor)
+- [Livewire](#livewire)
+- [JavaScript](#javascript): [Ziggy](#ziggy), [Wayfinder](#wayfinder) and [Inertia](#inertia)
+- [Fortify](#fortify)
+- [Multi-tenancy](#multi-tenancy)
+- [Packages with their own routes](#packages-with-their-own-routes)
+- [Caching, testing and Octane](#caching-testing-and-octane)
+- [Changing what the package sets up](#changing-what-the-package-sets-up)
 
 ## Installation
 
-Install the package via composer: `composer require mcamara/laravel-localization`
+| Laravel | PHP | Version |
+|---|---|---|
+| 12 and 13 | 8.2 and up | 3.x |
+| 10 to 13 | 8.2 and up | 2.x |
+| 6 to 10 | 7 and up | 1.8.x |
 
-For Laravel 5.4 and below it necessary to [register the service provider](/ADDITIONS.md#for-laravel-5.4-and-below).
-
-### Config Files
-
-In order to edit the default configuration you may execute:
-
-```
-php artisan vendor:publish --provider="Mcamara\LaravelLocalization\LaravelLocalizationServiceProvider"
+```bash
+composer require mcamara/laravel-localization
 ```
 
-After that, `config/laravellocalization.php` will be created.
+```bash
+php artisan vendor:publish --tag=localization-config
+```
 
-The configuration options are:
+Then:
 
- - **supportedLocales** Languages of your app (Default: English & Spanish).
- - **useAcceptLanguageHeader** If true, then automatically detect language from browser.
- - **hideDefaultLocaleInURL** If true, then do not show default locale in url.
- - **localesOrder** Sort languages in custom order.
- - **localesMapping** Rename url locales.
- - **utf8suffix** Allow changing utf8suffix for CentOS etc.
- - **urlsIgnored** Ignore specific urls.
+1. Add your languages to `config/localization.php`. See [Configuration](#configuration).
+2. Put your routes inside `Route::localized()`. See [Routes](#routes).
+3. Add the fallback route at the end of `routes/web.php`. See [Redirects and 404 pages](#redirects-and-404-pages).
+4. Translate the paths in `lang/{locale}/routes.php`. See [Translated paths](#translated-paths).
 
-### Register Middleware
-
-You may register the package middleware in the `app/Http/Kernel.php` file:
+## Configuration
 
 ```php
-<?php namespace App\Http;
+// config/localization.php
 
-use Illuminate\Foundation\Http\Kernel as HttpKernel;
+'locales' => [
+    'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => 'en'],
+    'nl' => ['name' => 'Dutch', 'native' => 'Nederlands', 'regional' => 'nl_NL', 'prefix' => 'nl'],
+    'fr' => ['name' => 'French', 'native' => 'Français', 'regional' => 'fr_FR', 'prefix' => 'fr'],
+],
+```
 
-class Kernel extends HttpKernel {
-    /**
-    * The application's route middleware.
-    *
-    * @var array
-    */
-    protected $middlewareAliases = [
-        /**** OTHER MIDDLEWARE ****/
-        'localize'                => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRoutes::class,
-        'localizationRedirect'    => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter::class,
-        'localeSessionRedirect'   => \Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect::class,
-        'localeCookieRedirect'    => \Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect::class,
-        'localeViewPath'          => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationViewPath::class
-    ];
+- **`prefix`** is the first part of the URL. It doesn't have to match the locale: `'en_GB' => ['prefix' => 'uk']` works.
+- **The order** is the order of your language switcher.
+- **The default locale** is Laravel's own `app.locale`, so there is no separate setting. If that one isn't in the list, the first locale is the default.
+- **Other keys** are up to you. The package only uses `prefix` and `domain`. You get all of them back from `Localization::locales()`.
+
+During a request, `config('app.locale')` is the current locale. Use `Localization::defaultLocale()` if you need the default one.
+
+### Domains
+
+Every locale can have its own domain, its own prefix, or both. The names are left out here:
+
+```php
+'locales' => [
+    'en'    => ['domain' => 'example.com', 'prefix' => null], // example.com/about
+    'nl_BE' => ['domain' => 'example.be', 'prefix' => 'nl'],  // example.be/nl/over-ons
+    'fr_BE' => ['domain' => 'example.be', 'prefix' => 'fr'],  // example.be/fr/a-propos
+],
+```
+
+- If one locale has a domain, all of them need one.
+- A domain with one language doesn't need a prefix, so use `null` there.
+- A locale has one domain and one prefix. For Dutch on both `example.nl` and `example.be/nl`, add two locales, such as `nl` and `nl_BE`.
+- `Route::domain('admin.example.com')` works inside `Route::localized()`, but only if your locales don't have domains.
+
+### Hiding the default language
+
+To get `/about` instead of `/en/about`, set the prefix of your default locale to `null`:
+
+```php
+'en' => ['name' => 'English', 'native' => 'English', 'regional' => 'en_GB', 'prefix' => null],
+```
+
+- **`/` and `/about` are then English for everyone.** They never redirect, so the [language of the visitor](#the-language-of-the-visitor) isn't used.
+- **`/en/about` goes to `/about`** with a 301, if you have the [fallback route](#redirects-and-404-pages).
+
+## Routes
+
+Put normal Laravel routes inside `Route::localized()`. Groups, middleware and resource routes work as usual:
+
+```php
+use Illuminate\Support\Facades\Route;
+use Mcamara\Localization\Routing\FallbackController;
+
+Route::localized(function () {
+    Route::get('/', HomeController::class)->name('home');
+    Route::get('about', AboutController::class)->name('about');
+
+    Route::middleware('auth')->group(function () {
+        Route::resource('posts', PostController::class);
+    });
+});
+
+// Routes outside the group have one URL and always use the default locale.
+Route::post('webhook', WebhookController::class);
+
+Route::fallback(FallbackController::class);
+```
+
+**Every route in the group needs a name,** because translations are looked up by name. A route without one throws an error.
+
+**The URL decides the language.** `/nl/over-ons` is Dutch for everyone, whatever language they prefer. The locale is already set when authentication and route model binding run.
+
+### Pages in some languages only
+
+```php
+Route::localized(function () {
+    Route::get('promo', PromoController::class)->name('promo');
+}, locales: ['en', 'nl']);
+```
+
+`/fr/promo` is a 404, and the language switcher and `hreflang` tags leave French out.
+
+### The name of the current route
+
+It's the name from your route file, in every language:
+
+```php
+// On /en/posts/my-post and on /nl/berichten/mijn-bericht
+Route::currentRouteName();  // posts.show
+Route::is('posts.*');       // true
+app()->getLocale();         // en or nl
+```
+
+## Translated paths
+
+Add them to `lang/{locale}/routes.php`, with the name of the route as the key:
+
+```php
+// lang/nl/routes.php
+
+return [
+    'about' => 'over-ons',
+    'posts.index' => 'berichten',
+    'posts.show' => 'berichten/{post}',
+];
+```
+
+- **Write the full path,** including any `Route::prefix()` around the route, but without the prefix of the locale.
+- **Keep the names of the parameters.** `{post}` stays `{post}`, and they stay in the same order. Otherwise, you get an error when the routes load.
+- **A route without a translation** uses the path from your route file.
+- **Every route has its own line.** `login` and `login.store` have the same path in the route file, so translate both.
+
+Routes in a group, or from `Route::resource()`, need a line for every route too:
+
+```php
+// Route::prefix('shop')->group(...)
+'shop.index' => 'winkel',
+'shop.cart' => 'winkel/winkelmandje',
+
+// Route::resource('photos', PhotoController::class)
+'photos.index' => 'fotos',
+'photos.show' => 'fotos/{photo}',
+```
+
+Laravel's own command shows the result:
+
+```bash
+php artisan route:list --path=nl/
+```
+
+## Links
+
+| You want a link to | Use |
+|---|---|
+| A page in the current language | `route('about')` |
+| A page in another language | `route('about.nl')` |
+| The same, with the language in a variable | `Localization::route('about', locale: $locale)` |
+| The current page in another language | `Localization::url('nl')` |
+| The current page in every language | `Localization::alternates()` |
+
+The facade is `Mcamara\Localization\Facades\Localization`. In Blade, `Localization` works without an import.
+
+**A link to a page that doesn't exist in that language throws an error,** just like a typing mistake in the name of a route. If a page is in [some languages only](#pages-in-some-languages-only), check it first:
+
+```blade
+@if (Route::has('promo'))
+    <a href="{{ route('promo') }}">Promo</a>
+@endif
+```
+
+**The current page may not exist in every language.** `Localization::alternates()` leaves those languages out, so use that for a language switcher. `Localization::url('nl')` returns `null`, so you can choose a fallback: `Localization::url('nl') ?? route('home.nl')`.
+
+**Post forms to a localized URL,** such as `route('posts.store')`. Redirects and validation messages are then in the right language.
+
+### Signed URLs
+
+They work the same way as other links:
+
+```php
+URL::signedRoute('invoice', $invoice);    // in the current language
+URL::signedRoute('invoice.nl', $invoice); // in Dutch
+```
+
+On a signed page, the links to the other languages are signed too, with the same expiry time. So the language switcher keeps working.
+
+**Do you ignore parameters** with `validateSignatures(except: ['utm_source'])`? A visitor who opens a signed page with `?utm_source=...` then gets a 403 after switching language, because the package only signs links if the full URL has a valid signature.
+
+## Language switcher and hreflang
+
+```blade
+@foreach (Localization::alternates() as $locale => $url)
+    <a href="{{ $url }}" hreflang="{{ str_replace('_', '-', $locale) }}">
+        {{ Localization::locales()[$locale]['native'] }}
+    </a>
+@endforeach
+```
+
+Only the languages in which the page exists are in the list. The query string stays, so `?page=2` is still there after switching. The list is empty on pages outside `Route::localized()`, on the 404 page of an unknown URL, and on a page that is the direct answer to a POST request.
+
+To always show every language, link to the homepage if the page doesn't exist in that language:
+
+```blade
+@foreach (Localization::locales() as $locale => $settings)
+    <a href="{{ Localization::url($locale) ?? Localization::route('home', locale: $locale) }}" hreflang="{{ str_replace('_', '-', $locale) }}">
+        {{ $settings['native'] }}
+    </a>
+@endforeach
+```
+
+For search engines, add this to your `<head>`:
+
+```blade
+<x-localization::hreflang />
+```
+
+It adds a tag for every language of the page, and `x-default` for the default locale. A page in one language gets no tags.
+
+## Translated slugs
+
+For models with a slug per language, implement `LocalizedUrlRoutable`. In this example, `slugs` is a JSON column such as `{"en": "my-post", "nl": "mijn-bericht"}`:
+
+```php
+use Mcamara\Localization\Contracts\LocalizedUrlRoutable;
+
+class Post extends Model implements LocalizedUrlRoutable
+{
+    protected $casts = ['slugs' => 'array'];
+
+    public function getRouteKeyName(): string
+    {
+        return 'slug';
+    }
+
+    // $post->slug is the slug in the current language.
+    public function getSlugAttribute(): ?string
+    {
+        return $this->getLocalizedRouteKey(app()->getLocale());
+    }
+
+    // The slug in any language, for links.
+    public function getLocalizedRouteKey(string $locale): ?string
+    {
+        return $this->slugs[$locale] ?? null;
+    }
+
+    // Finds the post for a URL.
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        $field ??= $this->getRouteKeyName();
+        $column = $field === 'slug' ? 'slugs->'.app()->getLocale() : $field;
+
+        return parent::resolveRouteBindingQuery($query, $value, $column);
+    }
 }
 ```
 
-If you are using Laravel 11, you may register in `bootstrap/app.php` file in closure `withMiddleware`:
+Pass the model to a link, and it uses the slug of that language:
 
 ```php
-return Application::configure(basePath: dirname(__DIR__))
-    // Other application configurations
-    ->withMiddleware(function (Middleware $middleware) {
-        $middleware->alias([
-            /**** OTHER MIDDLEWARE ALIASES ****/
-            'localize'                => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRoutes::class,
-            'localizationRedirect'    => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter::class,
-            'localeSessionRedirect'   => \Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect::class,
-            'localeCookieRedirect'    => \Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect::class,
-            'localeViewPath'          => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationViewPath::class,
-        ]);
-    })
+route('posts.show.nl', $post); // /nl/berichten/mijn-bericht
 ```
 
-## Usage
+- **Return `null` if there is no slug in a language.** The language switcher then leaves that language out, and a link to it throws an error. A fallback to another language would link to a page that may not exist.
+- **`{post}` and `{post:slug}` both work,** as always in Laravel. If you leave out `getRouteKeyName()`, the route key is the id, so write `{post:slug}` in your routes.
+- **Use `Post $post` in your controller.** If you look up the post yourself with a `string $slug`, the language switcher doesn't know the other slugs. Tell it which post it is: `$request->route()->setParameter('slug', $post);`
+- **It doesn't have to be a model.** Any class with `LocalizedUrlRoutable` works, for example for pages from an API.
 
-Add the following to your routes file:
+**With `HasTranslatableSlug` from `spatie/laravel-sluggable`,** you only need the interface, `getRouteKeyName()` and this method:
+
+```php
+public function getLocalizedRouteKey(string $locale): ?string
+{
+    return $this->getTranslation('slug', $locale, false) ?: null;
+}
+```
+
+The trait has this method too, but without a slug in a language, that one gives the slug of your fallback language. The language switcher then links to a page that doesn't exist.
+
+## Redirects and 404 pages
+
+Add one line at the end of `routes/web.php`:
+
+```php
+Route::fallback(FallbackController::class);
+```
+
+Laravel uses it for every GET URL without a page:
+
+| URL | Result |
+|---|---|
+| `/` | 302 to the home page in the language of the visitor, such as `/nl` |
+| `/about` | 302 to the page in the language of the visitor, such as `/nl/over-ons` |
+| `/nl/nope` | Your normal 404 page, in Dutch |
+
+Without that line, all of these are a 404 page, including `/`.
+
+- **Other error pages** are in the language of the URL too, such as maintenance mode or an expired form. They don't need the fallback route. With your own `App\Exceptions\Handler` class, see the [upgrade guide](UPGRADING.md#what-works-differently). Only a page made with `php artisan down --render` has one language, because it's a fixed file.
+- **Models are never looked up for a redirect.** `/invoices/12` goes to `/nl/invoices/12` whether that invoice exists or not, so a guest can't find out which private pages exist.
+- **A translated slug stays in its own language,** because only the model knows the other ones. `/posts/my-post` goes to `/en/posts/my-post`, also for a Dutch visitor.
+- **The fallback route also runs its middleware,** in the default language. If your `web` group has a middleware that shows or redirects to another page, leave it out: `Route::fallback(...)->withoutMiddleware(ShowWaitingPage::class)`.
+- **If you use the name of the current route on your 404 page,** give the fallback route a name. Otherwise, Laravel makes one up when the routes are cached.
+- **Laravel keeps one fallback route.** If your app already has one, end it with `return app(FallbackController::class)($request);`.
+
+## The language of the visitor
+
+This decides where a URL without a language goes, such as `/` or `/about`. A URL with a language, such as `/nl/over-ons`, never redirects to another one.
+
+```php
+// config/localization.php
+
+'detect' => [
+    SessionPreference::class, // the last language they used
+    CookiePreference::class,  // the same, after the session is gone
+    UserPreference::class,    // preferredLocale() on your User model
+    BrowserPreference::class, // the Accept-Language header
+],
+
+'remember' => [
+    SessionStore::class,
+    CookieStore::class,
+],
+```
+
+The first one that knows a language of your site wins. If none does, it's the default locale. Change the order, remove some, or add your own:
+
+```php
+use Illuminate\Http\Request;
+use Mcamara\Localization\Contracts\DetectsLocale;
+
+class CountryPreference implements DetectsLocale
+{
+    public function detect(Request $request): string|array|null
+    {
+        return $request->header('CF-IPCountry') === 'BE' ? ['nl', 'fr'] : null;
+    }
+}
+```
+
+- **A region that you don't have** gets another one with the same language. With `en_US` and `en_GB`, a visitor with `en-AU` gets your default locale if that's one of them, and otherwise the first one in your config. If a page doesn't exist in that one, they get the other.
+- **`UserPreference`** needs Laravel's `HasLocalePreference` interface on your user model. The package never changes the user.
+- **The last language they used wins from the account.** Put `UserPreference` first if you want it the other way around.
+- **To change the language yourself,** redirect to a page in that language: `redirect(Localization::route('profile', locale: 'nl'))`. That page is then remembered.
+- **The cookie** is called `locale` and is not encrypted. If your pages are not in the `web` group, add Laravel's `AddQueuedCookiesToResponse` to your own group. Without it, the cookie is never sent. To store the language somewhere else, implement `RemembersLocale`.
+
+## Livewire
+
+Works with Livewire 3 and 4 without any setup. Put your pages inside `Route::localized()`, also when a page is a component itself. Leave Livewire's own update route alone.
+
+During an update, a component keeps the language of its page: translations, validation messages, `route()`, redirects and translated slugs.
+
+- **Use a normal link for the language switcher, without `wire:navigate`.** Otherwise, a component in `@persist` and Ziggy's routes stay in the old language.
+- **Inside a component, the query string is gone after an update.** `Localization::alternates()` then has no `?page=2`. In your layout, it does.
+
+## JavaScript
+
+The same rule as in PHP: use the name from your route file, and you get the URL in the current locale.
+
+### Ziggy
+
+Works with Ziggy 2 without any setup. `@routes` only sends the routes of the current locale, under their normal names:
+
+```js
+route('posts.show', post);     // /nl/berichten/mijn-bericht on a Dutch page
+route().current('posts.show'); // true
+```
+
+If you pass the routes to JavaScript yourself, such as for server-side rendering with Inertia, use this class instead of Ziggy's own:
+
+```php
+use Mcamara\Localization\Integrations\Ziggy;
+
+'ziggy' => fn () => [...(new Ziggy)->toArray(), 'location' => $request->url()],
+```
+
+- **Use `@routes`, not a generated `ziggy.js`.** That file has the links of one language. `php artisan ziggy:generate --types-only` is fine.
+- **A page that doesn't exist in the current language** throws an error. Check it first with `route().has('promo')`.
+- **For a link in another language,** pass it from PHP: `Localization::route('posts.show', $post, 'nl')`.
+
+### Wayfinder
+
+Works with Wayfinder 0.1.23 and up. Wayfinder writes a function for every locale. `wayfinder:generate` also adds a helper that picks the right one:
+
+```ts
+import posts from '@/routes/posts';
+import { localized } from '@/wayfinder/localized';
+
+const { show, update } = localized(posts);
+
+show(post);        // { url: '/nl/berichten/mijn-bericht', method: 'get' } on a Dutch page
+update.form(post); // everything else of Wayfinder works too
+
+localized(posts, 'nl').show('mijn-bericht'); // always Dutch
+```
+
+The current locale comes from `<html lang>`, so set that in your layout: `<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">`. If you have it somewhere else, use `setLocale()`. For example in Vue, where `locale` is a prop you share in `HandleInertiaRequests`:
+
+```ts
+// resources/js/app.ts
+import { usePage } from '@inertiajs/vue3';
+import { setLocale } from '@/wayfinder/localized';
+
+setLocale(() => usePage().props.locale as string);
+```
+
+In React, use a hook of your own:
+
+```ts
+// resources/js/hooks/useLocalized.ts
+import { usePage } from '@inertiajs/react';
+import { localized, type Locale } from '@/wayfinder/localized';
+
+export const useLocalized = <T extends object>(routes: T) =>
+    localized(routes, usePage<{ locale: Locale }>().props.locale);
+```
+
+- **Import routes by name** (`@/routes/...`). Importing localized routes by controller (`@/actions/...`) isn't supported.
+- **A page that doesn't exist in the current language** throws an error.
+- **Only import what you need.** `@/routes/posts/show` makes a smaller build than `@/routes/posts`.
+- **In development,** add `config/localization.php` and `lang/**/routes.php` to the `patterns` of Wayfinder's Vite plugin.
+- **The URLs are in your build.** If you cache the build, include `routes/**`, `lang/**/routes.php`, `config/localization.php` and `composer.lock` in the cache key.
+
+<details>
+<summary><strong>Wayfinder with server-side rendering</strong></summary>
+
+The server has no `<html lang>`, so `localized(posts)` throws an error there until you set the locale. Inertia hides that error: the page still works, but isn't rendered on the server. You only see it in the output of `inertia:start-ssr`.
+
+The React hook above already works. For Vue, or for `localized()` outside a component, keep the locale per request. One Node process renders pages for several visitors at the same time, so a normal variable could give them each other's language:
+
+```ts
+// resources/js/ssr.ts
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { setLocale } from '@/wayfinder/localized';
+
+const store = new AsyncLocalStorage<string>();
+setLocale(() => store.getStore());
+
+createServer((page) =>
+    store.run(page.props.locale as string, () => createInertiaApp({ page, /* ... */ })),
+);
+```
+
+</details>
+
+### Inertia
+
+**Use a normal `<a>` for the language switcher, not `<Link>`.** The routes and `<html lang>` only change when the page really reloads. Pass the links from PHP with `Localization::alternates()`.
+
+If a form or redirect can end in another language, such as a login that goes to the language of the user, add the locale to the asset version. Inertia then reloads the page by itself:
+
+```php
+// app/Http/Middleware/HandleInertiaRequests.php
+
+public function version(Request $request): ?string
+{
+    return parent::version($request).app()->getLocale();
+}
+```
+
+## Fortify
+
+Load Fortify's routes in the localized group yourself:
+
+```php
+// app/Providers/AppServiceProvider.php
+
+public function register(): void
+{
+    Fortify::ignoreRoutes();
+}
+
+public function boot(): void
+{
+    // Fortify's redirects are fixed paths, so change them together with the locale.
+    Event::listen(LocaleUpdated::class, fn () => config([
+        'fortify.home' => route('dashboard'),
+        'fortify.redirects.logout' => route('home'),
+    ]));
+}
+```
 
 ```php
 // routes/web.php
 
-Route::group(['prefix' => LaravelLocalization::setLocale()], function()
-{
-	/** ADD ALL LOCALIZED ROUTES INSIDE THIS GROUP **/
-	Route::get('/', function()
-	{
-		return View::make('hello');
-	});
-
-	Route::get('test',function(){
-		return View::make('test');
-	});
-});
-
-/** OTHER PAGES THAT SHOULD NOT BE LOCALIZED **/
-
-```
-
-Once this route group is added to the routes file, a user can access all locales added into `supportedLocales` (`en` and `es` by default).
-For example, the above route file creates the following addresses:
-
-```
-// Set application language to English
-http://url-to-laravel/en
-http://url-to-laravel/en/test
-
-// Set application language to Spanish
-http://url-to-laravel/es
-http://url-to-laravel/es/test
-
-// Set application language to English or Spanish (depending on browsers default locales)
-// if nothing found set to default locale
-http://url-to-laravel
-http://url-to-laravel/test
-```
-The package sets your application locale `App::getLocale()` according to your url. The locale may then be used for [Laravel's localization features](http://laravel.com/docs/localization).
-
-You may add middleware to your group like this:
-
-```php
-Route::group(
-[
-	'prefix' => LaravelLocalization::setLocale(),
-	'middleware' => [ 'localeSessionRedirect', 'localizationRedirect', 'localeViewPath' ]
-], function(){ //...
+Route::localized(function () {
+    require base_path('vendor/laravel/fortify/routes/routes.php');
 });
 ```
 
-### Recommendations
+**Jetstream** works the same way: call `Jetstream::ignoreRoutes()` as well, and add `require base_path('vendor/laravel/jetstream/routes/livewire.php');` to the group (or `inertia.php`).
 
-***1.***: It is **strongly** recommended to use a [redirecting middleware](#redirect-middleware).
-Urls without locale should only be used to determine browser/default locale and to redirect to the [localized url](#localized-urls).
-Otherwise, when search engine robots crawl for example `http://url-to-laravel/test` they may get different language content for each visit.
-Also having multiple urls for the same content creates a SEO duplicate-content issue.
+`LocaleUpdated` is `Illuminate\Foundation\Events\LocaleUpdated`. Post your forms to `route('login.store')`, and translate `login` and `login.store` separately.
 
-***2.***: It is **strongly** recommended to [localize your links](#localized-urls), even if you use a redirect middleware.
-Otherwise, you will cause at least one redirect each time a user clicks on a link.
-Also, any action url from a post form must be localized, to prevent that it gets redirected to a get request.
+## Multi-tenancy
 
-
-## Redirect Middleware
-
-The following redirection middleware depends on the settings of `hideDefaultLocaleInURL`
-and `useAcceptLanguageHeader` in `config/laravellocalization.php`:
-
-### LocaleSessionRedirect
-
-Whenever a locale is present in the url, it will be stored in the session by this middleware.
-
-If there is no locale present in the url, then this middleware will check the following
-
- - If no locale is saved in session and `useAcceptLanguageHeader` is set to true, compute locale from browser and redirect to url with locale.
- - If a locale is saved in session redirect to url with locale, unless its the default locale and `hideDefaultLocaleInURL` is set to true.
-
-For example, if a user navigates to http://url-to-laravel/test  and `en` is the current locale, it would redirect him automatically to http://url-to-laravel/en/test.
-
-### LocaleCookieRedirect
-
-Similar to LocaleSessionRedirect, but it stores value in a cookie instead of a session.
-
-Whenever a locale is present in the url, it will be stored in the cookie by this middleware.
-
-In there is no locale present in the url, then this middleware will check the following
-
- - If no locale is saved in cookie and `useAcceptLanguageHeader` is set to true, compute locale from browser and redirect to url with locale.
- - If a locale is saved in cookie redirect to url with locale, unless its the default locale and `hideDefaultLocaleInURL` is set to true.
-
-For example, if a user navigates to http://url-to-laravel/test  and `de` is the current locale, it would redirect him automatically to http://url-to-laravel/de/test.
-
-
-### LaravelLocalizationRedirectFilter
-
-When the default locale is present in the url and `hideDefaultLocaleInURL` is set to true, then the middleware redirects to the url without locale.
-
-For example, if `es` is the default locale, then http://url-to-laravel/es/test would be redirected to http://url-to-laravel/test and the`App::getLocale()` would be
-set to `es`.
-
-
-## Helpers
-
-This package comes with a bunch of helpers.
-
-### Localized URLs
-Localized URLS  taken into account [route model binding]([https://laravel.com/docs/master/routing#route-model-binding]) when generating the localized route,
-aswell as the `hideDefaultLocaleInURL` and [Translated Routes](#translated-routes) settings.
-
-
-#### Get localized URL
+Does one app run several websites, each with its own languages? List every language in `config/localization.php`, and tell the package in your tenant middleware which ones the current tenant has:
 
 ```php
-    // If current locale is Spanish, it returns `/es/test`
-    <a href="{{ LaravelLocalization::localizeUrl('/test') }}">@lang('Follow this link')</a>
-```
+// app/Http/Middleware/SetTenant.php
 
-#### Get localized URL for an specific locale
-Get current URL in specific locale:
+namespace App\Http\Middleware;
 
-```php
-// Returns current url with English locale.
-{{ LaravelLocalization::getLocalizedURL('en') }}
-```
+use App\Models\Tenant;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 
-### Get Clean routes
-
-Returns a URL clean of any localization.
-
-```php
-// Returns /about
-{{ LaravelLocalization::getNonLocalizedURL('/es/about') }}
-```
-
-### Get URL for an specific translation key
-
-Returns a route, [localized](#translated-routes) to the desired locale. If the translation key does not exist in the locale given, this function will return false.
-
-
-```php
-// Returns /es/acerca
-{{ LaravelLocalization::getURLFromRouteNameTranslated('es', 'routes.about') }}
-```
-**Example of a localized link using routes with attributes**
-
-```php
-// An array of attributes can be provided.
-// Returns /en/archive/ghosts, /fr/archive/fantômes, /pt/arquivo/fantasmas, etc.
-<a href="{{ LaravelLocalization::getURLFromRouteNameTranslated( App::currentLocale(), 'routes.archive', array('category' => 'ghosts')) }}">Ghost Stories</a>
-```
-
-
-### Get Supported Locales
-
-Return all supported locales and their properties as an array.
-
-```php
-{{ LaravelLocalization::getSupportedLocales() }}
-```
-
-
-
-### Get Supported Locales Custom Order
-
-Return all supported locales but in the order specified in the configuration file. You can use this function to print locales in the language selector.
-
-```php
-{{ LaravelLocalization::getLocalesOrder() }}
-```
-
-### Get Supported Locales Keys
-
-Return an array with all the keys for the supported locales.
-
-```php
-{{ LaravelLocalization::getSupportedLanguagesKeys() }}
-```
-
-### Get Current Locale
-
-Return the key of the current locale.
-
-```php
-{{ LaravelLocalization::getCurrentLocale() }}
-```
-
-### Get Current Locale Name
-Return current locale's name as string (English/Spanish/Arabic/ ..etc).
-
-```php
-{{ LaravelLocalization::getCurrentLocaleName() }}
-```
-
-### Get Current Locale Native Name
-Return current locale's native name as string (English/Español/عربى/ ..etc).
-
-```php
-{{ LaravelLocalization::getCurrentLocaleNative() }}
-```
-
-### Get Current Locale Regional Name
-Return current locale's regional name as string (en_GB/en_US/fr_FR/ ..etc).
-
-```php
-{{ LaravelLocalization::getCurrentLocaleRegional() }}
-```
-
-### Get Current Locale Direction
-
-Return current locale's direction as string (ltr/rtl).
-
-
-```php
-{{ LaravelLocalization::getCurrentLocaleDirection() }}
-```
-
-
-
-### Get Current Locale Script
-Return the [ISO 15924](http://www.unicode.org/iso15924) code for the current locale script as a string; "Latn", "Cyrl", "Arab", etc.
-
-```php
-{{ LaravelLocalization::getCurrentLocaleScript() }}
-```
-
-### Set view-base-path to current locale
-
-Register the middleware `LaravelLocalizationViewPath` to set current locale as view-base-path.
-
-Now you can wrap your views in language-based folders like the translation files.
-
-`resources/views/en/`, `resources/views/fr`, ...
-
-
-### Map your own custom lang url segments
-
-As you can modify the supportedLocales even by renaming their keys, it is possible to use the string ```uk``` instead of ```en-GB``` to provide custom lang url segments. Of course, you need to prevent any collisions with already existing keys and should stick to the convention as long as possible. But if you are using such a custom key, you have to store your mapping to the ```localesMapping``` array. This ```
-localesMapping``` is needed to enable the LanguageNegotiator to correctly assign the desired locales based on HTTP Accept Language Header. Here is a quick example how to map HTTP Accept Language Header 'en-GB' to url segment 'uk':
-
-```php
-// config/laravellocalization.php
-
-'localesMapping' => [
-	'en-GB' => 'uk'
-],
-```
-
-After that ```http://url-to-laravel/en-GB/a/b/c``` becomes ```http://url-to-laravel/uk/a/b/c```.
-
-```php
-LaravelLocalization::getLocalizedURL('en-GB', 'a/b/c'); // http://url-to-laravel/uk/a/b/c
-LaravelLocalization::getLocalizedURL('uk', 'a/b/c'); // http://url-to-laravel/uk/a/b/c
-```
-
-## Creating a language selector
-
-If you're supporting multiple locales in your project you will probably want to provide the users with a way to change language. Below is a simple example of blade template code you can use to create your own language selector.
-
-```blade
-<ul>
-    @foreach(LaravelLocalization::getSupportedLocales() as $localeCode => $properties)
-        <li>
-            <a rel="alternate" hreflang="{{ $localeCode }}" href="{{ LaravelLocalization::getLocalizedURL($localeCode, null, [], true) }}">
-                {{ $properties['native'] }}
-            </a>
-        </li>
-    @endforeach
-</ul>
-```
-Here default language will be forced in getLocalizedURL() to be present in the URL even `hideDefaultLocaleInURL = true`.
-
-Note that Route Model Binding is supported.
-
-## Translated Routes
-
-You may translate your routes. For example, http://url/en/about and http://url/es/acerca (acerca is about in spanish)
-or http://url/en/article/important-article and http://url/es/articulo/important-article (article is articulo in spanish) would be redirected to the same controller/view as follows:
-
-It is necessary that at least the `localize` middleware in loaded in your `Route::group` middleware (See [installation instruction](#installation)).
-
-For each language, add a `routes.php` into `resources/lang/**/routes.php` folder.
-The file contains an array with all translatable routes. For example, like this:
-
-> Keep in mind: starting from [Laravel 9](https://laravel.com/docs/9.x/upgrade#the-lang-directory), the `resources/lang` folder is now located in the root project folder (`lang`).
-> If your project has `lang` folder in the root, you must add a `routes.php` into `lang/**/routes.php` folder.
-
-```php
-<?php
-// resources/lang/en/routes.php
-return [
-    "about"    =>  "about",
-    "article"  =>  "article/{article}",
-];
-```
-```php
-<?php
-// resources/lang/es/routes.php
-return [
-    "about"    =>  "acerca",
-    "article"  =>  "articulo/{article}",
-];
-```
-
-You may add the routes in `routes/web.php` like this:
-
-```php
-Route::group(['prefix' => LaravelLocalization::setLocale(),
-              'middleware' => [ 'localize' ]], function () {
-
-    Route::get(LaravelLocalization::transRoute('routes.about'), function () {
-        return view('about');
-    });
-
-    Route::get(LaravelLocalization::transRoute('routes.article'), function (\App\Article $article) {
-        return $article;
-    });
-
-    //,...
-});
-```
-
-Once files are saved, you can access http://url/en/about , http://url/es/acerca , http://url/en/article/important-article and http://url/es/articulo/important-article without any problem.
-
-### Translatable route parameters
-
-Maybe you noticed in the previous example the English slug in the Spanish url:
-
-    http://url/es/articulo/important-article
-
-It is possible to have translated slugs, for example like this:
-
-    http://url/en/article/important-change
-    http://url/es/articulo/cambio-importante
-
-However, in order to do this, each article must have many slugs (one for each locale).
-Its up to you how you want to implement this relation. The only requirement for translatable route parameters is, that the relevant model implements the interface `LocalizedUrlRoutable`.
-
-#### Implementing LocalizedUrlRoutable
-
-To implement `\Mcamara\LaravelLocalization\Interfaces\LocalizedUrlRoutable`,
-one has to create the function `getLocalizedRouteKey($locale)`, which must return for a given locale the translated slug. In the above example, inside the model article, `getLocalizedRouteKey('en')` should return `important-change` and `getLocalizedRouteKey('es')` should return `cambio-importante`.
-
-#### Route Model Binding
-
-To use [route-model-binding](https://laravel.com/docs/routing#route-model-binding), one  should overwrite the function `resolveRouteBinding($slug)`
-in the model. The function should return the model that belongs to the translated slug `$slug`.
-For example:
-
-```php
-public function resolveRouteBinding($slug)
+class SetTenant
 {
-        return static::findByLocalizedSlug($slug)->first() ?? abort(404);
-}
-```
-
-#### Tutorial Video
-
-You may want to checkout this [video](https://youtu.be/B1AUqCdizgc) which demonstrates how one may set up translatable route parameters.
-
-## Events
-
-You can capture the URL parameters during translation if you wish to translate them too. To do so, just create an event listener for the `routes.translation` event like so:
-
-```php
-Event::listen('routes.translation', function($locale, $attributes)
-{
-	// Do your magic
-
-	return $attributes;
-});
-```
-
-Be sure to pass the locale and the attributes as parameters to the closure. You may also use Event Subscribers, see: [http://laravel.com/docs/events#event-subscribers](http://laravel.com/docs/events#event-subscribers)
-
-## Caching routes
-
-> [!CAUTION]
-> By default, this package is not compatible with Laravel’s route caching.
-> Running commands such as `php artisan route:cache` or `php artisan optimize` will cause localized routes to return 404 errors.
-
-To enable route caching for your localized routes, you may use the `LoadsTranslatedCachedRoutes` trait provided by this package.
-Depending on your Laravel version, you will need to apply the trait differently:
-
-**Before Laravel 11**    
-If your application includes a `RouteServiceProvider`, add the `LoadsTranslatedCachedRoutes` trait to it:
-
-```php
-use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
-use Mcamara\LaravelLocalization\Traits\LoadsTranslatedCachedRoutes;
-
-class RouteServiceProvider extends ServiceProvider
-{
-    use LoadsTranslatedCachedRoutes;
-}
-```
-
-**After Laravel 11**    
-For Laravel 11 and newer, add the `LoadsTranslatedCachedRoutes` trait to your `AppServiceProvider`, and register the cached routes within the boot method:
-
-```php
-use Illuminate\Foundation\Support\Providers\RouteServiceProvider;
-use Illuminate\Support\ServiceProvider;
-use Mcamara\LaravelLocalization\Traits\LoadsTranslatedCachedRoutes;
-
-class AppServiceProvider extends ServiceProvider
-{
-    use LoadsTranslatedCachedRoutes;
-
-    public function boot(): void
+    public function handle(Request $request, Closure $next): mixed
     {
-        RouteServiceProvider::loadCachedRoutesUsing(fn () => $this->loadCachedRoutes());
+        $tenant = Tenant::where('domain', $request->getHost())->firstOrFail();
 
+        config(['localization.locales' => Arr::only(config('localization.locales'), $tenant->locales)]);
+
+        app()->setLocale($tenant->default_locale);
+
+        return $next($request);
+    }
+}
+```
+
+This is the website of a tenant with Dutch and French, and Dutch as default:
+
+| URL | Result |
+|---|---|
+| `/nl/over-ons` | The Dutch page |
+| `/en/about` | 404, and English is not in the language switcher |
+| `/` with a French browser | 302 to `/fr` |
+| `/` with an English browser | 302 to `/nl` |
+
+This also works with cached routes.
+
+### Add the middleware
+
+It must run before the middleware of this package. If it doesn't, you get no error, and the other languages stay reachable. There are two ways to do that.
+
+**For all your pages:**
+
+```php
+// bootstrap/app.php
+
+use App\Http\Middleware\SetTenant;
+
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->web(prepend: [SetTenant::class]);
+})
+```
+
+**For some of your pages.** Laravel sorts middleware, so putting it first in a group is not enough:
+
+```php
+// bootstrap/app.php
+
+use App\Http\Middleware\SetTenant;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+
+->withMiddleware(function (Middleware $middleware) {
+    $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: SetTenant::class);
+})
+```
+
+```php
+// routes/web.php
+
+Route::middleware(SetTenant::class)->group(function () {
+    Route::localized(function () {
         // ...
-    }
-}
-```
+    });
 
-Once configured, use the following command to cache your localized routes instead of `php artisan route:cache`:
-```bash
-php artisan route:trans:cache
-```
-
-To clear the localized route cache, use:
-```bash
-php artisan route:trans:clear
-```
-
-To get a list of routes for a given locale, use:
-```bash
-php artisan route:trans:list {locale}
-
-# Example:
-php artisan route:trans:list en
-```
-
-## Common Issues
-
-### POST is not working
-
-This may happen if you do not localize your action route that is inside your `Routes::group`.
-This may cause a redirect, which then changes the post request into a get request.
-To prevent that, simply use the [localize helper](#get-localized-url).
-
-For example, if you use `Auth::routes()` and put them into your `Route::group` Then
-
-```
-<form action="/logout" method="POST">
-<button>Logout</button>
-</form>
-```
-
-will not work. Instead, one has to use
-
-```php
-<form action="{{  \LaravelLocalization::localizeURL('/logout') }} " method="POST">
-<button>Logout</button>
-</form>
-```
-
-
-Another way to solve this is to put http method to config to 'laravellocalization.httpMethodsIgnored'
-to prevent of processing this type of requests
-
-### MethodNotAllowedHttpException
-
-If you do not localize your post url and use a redirect middleware,
-then the post request gets redirected as a get request.
-If you have not defined such a get route, you will cause this exception.
-
-To localize your post url see the example in [POST is not working](#post-is-not-working).
-
-### Validation message is only in default locale
-
-This also happens if you did not localize your post url.
-If you don't localize your post url, the default locale is set while validating,
-and when returning to `back()` it shows the validation message in default locale.
-
-To localize your post url see the example in [POST is not working](#post-is-not-working).
-
-## Testing
-
-In a typical request lifecycle, your application is bootstrapped automatically — allowing this package to detect the active route and set the appropriate locale.
-However, when running tests, the application is bootstrapped before any request is made. As a result, the package can’t determine the current route, which often leads to a `404` error.
-
-To handle this, you can manually define the locale prefix in your tests by refreshing the application with a specific locale:
-
-### PHPUnit
-```php
-use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
-use Mcamara\LaravelLocalization\LaravelLocalization;
-
-abstract class TestCase extends BaseTestCase
-{
-    protected function refreshApplicationWithLocale(string $locale): void
-    {
-        self::tearDown();
-        putenv(LaravelLocalization::ENV_ROUTE_KEY . '=' . $locale);
-        self::setUp();
-    }
-
-    protected function tearDown(): void
-    {
-        putenv(LaravelLocalization::ENV_ROUTE_KEY);
-        parent::tearDown();
-    }
-}
-```
-
-```php
-final class HomeControllerTest extends TestCase
-{
-    public function it_can_visit_the_home_page()
-    {
-        $this->refreshApplicationWithLocale('en');
-
-        $response = $this->get('/en');
-
-        $response->assertStatus(200);
-    }
-}
-```
-
-### Pest
-```php
-// Pest.php
-use Mcamara\LaravelLocalization\LaravelLocalization;
-
-function refreshApplicationWithLocale(string $locale): void
-{
-    /** @var \Tests\TestCase $test */
-    $test = test();
-
-    $test->tearDown();
-    putenv(LaravelLocalization::ENV_ROUTE_KEY . '=' . $locale);
-    $test->setUp();
-}
-
-pest()->afterEach(function () {
-    putenv(LaravelLocalization::ENV_ROUTE_KEY);
-});
-```
-```php
-// YourTest.php
-test('it can visit the home page', function () {
-    refreshApplicationWithLocale('en');
-
-    $response = $this->get('/en');
-
-    $response->assertStatus(200);
+    Route::fallback(FallbackController::class);
 });
 ```
 
+**Put the fallback route in the group too.** Otherwise, it redirects to languages that the tenant doesn't have.
+
+With Livewire, you also need this:
+
+```php
+// app/Providers/AppServiceProvider.php
+
+public function boot(): void
+{
+    Livewire::addPersistentMiddleware(SetTenant::class);
+}
+```
+
+### Good to know
+
+- **Don't forget `setLocale()`.** If a tenant doesn't have your `app.locale`, `route('about')` links to a language without pages when you use it outside `Route::localized()`.
+- **Only [hide a language](#hiding-the-default-language) that every tenant has.** If English has no prefix, `/` is the English homepage, so it's a 404 for a tenant without English. With a prefix for every language, `/` goes to a language that the tenant has.
+- **The prefix and the paths of a language** are the same for every tenant.
+- **`route('about.fr')` also works if this tenant has no French,** so you can link to the website of another tenant. For links within the same website, only use the languages in `Localization::locales()`.
+
+## Packages with their own routes
+
+A package can ship its own translated paths:
+
+```php
+// In register() of the service provider of the package
+Localization::loadRoutesFrom(__DIR__.'/../lang');
+```
+
+The app's own `lang/{locale}/routes.php` always wins. The paths belong to route names, so a route of the app with the same name gets the path of the package too. Use a prefix in the names of your package, such as `shop.addresses.index`.
+
+## Caching, testing and Octane
+
+**Caching:** use `php artisan route:cache` or `php artisan optimize`, as in any other app.
+
+**Octane** works without any setup.
+
+**Tests** need no setup either:
+
+```php
+$this->get('/nl/over-ons')->assertOk();
+$this->get(route('about.nl'))->assertOk();
+```
+
+A typing mistake in the name of a route in `lang/{locale}/routes.php` gives no error: that page keeps the path from your route file. This test finds them:
+
+```php
+public function test_every_translated_path_belongs_to_a_route(): void
+{
+    foreach (array_keys(Localization::locales()) as $locale) {
+        $file = lang_path("{$locale}/routes.php");
+
+        foreach (is_file($file) ? array_keys(Arr::dot(require $file)) : [] as $name) {
+            $this->assertTrue(Route::has("{$name}.{$locale}"), "There is no route for [{$name}] in {$file}.");
+        }
+    }
+}
+```
+
+## Changing what the package sets up
+
+The service provider has one method per part, such as `registerZiggy()` and `bootLivewire()`. Extend it to replace or skip one:
+
+```php
+class LocalizationServiceProvider extends \Mcamara\Localization\LocalizationServiceProvider
+{
+    protected function bootLivewire(): void {}
+}
+```
+
+Add your class to `bootstrap/providers.php`, and stop Laravel from loading the original in `composer.json`:
+
+```json
+"extra": {
+    "laravel": {
+        "dont-discover": ["mcamara/laravel-localization"]
+    }
+}
+```
+
+The short `Localization` alias is then gone too, so import the facade in Blade: `@use('Mcamara\Localization\Facades\Localization')`.
 
 ## Collaborators
 - [Adam Nielsen (iwasherefirst2)](https://github.com/iwasherefirst2)

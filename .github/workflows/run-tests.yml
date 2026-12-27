@@ -7,6 +7,9 @@ on:
   pull_request:
     branches:
       - master
+  # Tells us when a new version of Livewire, Wayfinder or Ziggy works differently.
+  schedule:
+    - cron: '0 6 * * 1'
 
 jobs:
   test:
@@ -17,13 +20,11 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         php: [8.5, 8.4, 8.3, 8.2]
-        laravel: ['11.*', '12.*', '13.*']
+        laravel: ['12.*', '13.*']
         stability: [prefer-lowest, prefer-stable]
         include:
           - laravel: 12.*
             testbench: 10.*
-          - laravel: 11.*
-            testbench: ^9.9
           - laravel: 13.*
             testbench: 11.*
         exclude:
@@ -42,6 +43,14 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite, bcmath, soap, intl, gd, exif, iconv, imagick, fileinfo
           coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Install TypeScript
+        run: npm install --global typescript@5
 
       - name: Setup problem matchers
         run: |

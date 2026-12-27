@@ -1,0 +1,3 @@
+# For commands that tests run in a separate process, such as route:cache.
+providers:
+  - Mcamara\Localization\LocalizationServiceProvider
