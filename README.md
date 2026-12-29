@@ -54,16 +54,19 @@ The package offers the following:
 
 ## Laravel compatibility
 
- Laravel      | laravel-localization
-:-------------|:----------
- 4.0.x        | 0.13.x
- 4.1.x        | 0.13.x
- 4.2.x        | 0.15.x
- 5.0.x/5.1.x  | 1.0.x
- 5.2.x-5.4.x (PHP 7 not required)  | 1.2.x
- 5.2.0-6.x (PHP version >= 7 required) | 1.4.x
- 6.x-10.x (PHP version >= 7 required) | 1.8.x
- 10.x-13.x (PHP version >= 8.2 required) | 2.0.x
+Use the first row that matches your Laravel version and your PHP version.
+
+| Laravel     | laravel-localization | PHP    |
+|:------------|:---------------------|:-------|
+| 12.x-13.x   | 2.5.x                | >= 8.2 |
+| 11.x        | 2.4.x                | >= 8.2 |
+| 10.x        | 2.3.x                | >= 8.2 |
+| 5.2.x-10.x  | 1.8.x                | >= 7.1 |
+| 5.2.x-5.6.x | 1.3.x                | >= 7.0 |
+| 5.2.x-5.4.x | 1.2.x                | >= 5.6 |
+| 5.0.x-5.1.x | 1.0.x                | >= 5.4 |
+| 4.2.x       | 0.15.x               | >= 5.4 |
+| 4.0.x-4.1.x | 0.13.x               | >= 5.3 |
 
 ## Installation
 
@@ -117,7 +120,7 @@ class Kernel extends HttpKernel {
 }
 ```
 
-If you are using Laravel 11, you may register in `bootstrap/app.php` file in closure `withMiddleware`:
+If you are using Laravel 11 or newer, you may register in `bootstrap/app.php` file in closure `withMiddleware`:
 
 ```php
 return Application::configure(basePath: dirname(__DIR__))
@@ -518,10 +521,10 @@ Be sure to pass the locale and the attributes as parameters to the closure. You 
 > Running commands such as `php artisan route:cache` or `php artisan optimize` will cause localized routes to return 404 errors.
 
 To enable route caching for your localized routes, you may use the `LoadsTranslatedCachedRoutes` trait provided by this package.
-Depending on your Laravel version, you will need to apply the trait differently:
+Where you add the trait depends on whether your application has its own `RouteServiceProvider`:
 
-**Before Laravel 11**    
-If your application includes a `RouteServiceProvider`, add the `LoadsTranslatedCachedRoutes` trait to it:
+**With a `RouteServiceProvider`**    
+Applications created before Laravel 11 usually have an `app/Providers/RouteServiceProvider.php`, even after upgrading to a newer Laravel version. Add the `LoadsTranslatedCachedRoutes` trait to it:
 
 ```php
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
@@ -533,8 +536,8 @@ class RouteServiceProvider extends ServiceProvider
 }
 ```
 
-**After Laravel 11**    
-For Laravel 11 and newer, add the `LoadsTranslatedCachedRoutes` trait to your `AppServiceProvider`, and register the cached routes within the boot method:
+**Without a `RouteServiceProvider`**    
+Applications created with Laravel 11 or newer do not have this file by default. Add the `LoadsTranslatedCachedRoutes` trait to your `AppServiceProvider`, and register the cached routes within the boot method:
 
 ```php
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider;
